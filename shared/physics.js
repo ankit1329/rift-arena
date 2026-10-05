@@ -208,7 +208,7 @@ export function stepCharacter(world, p, inp, dt, opts = {}) {
   const hspeed = Math.hypot(p.vx, p.vz);
   if (p.crouch && !wasCrouch && p.onGround && hspeed > MOVE.walk * 1.05 && p.slideCd <= 0) {
     p.slideT = MOVE.slideTime;
-    p.slideCd = 1.1;
+    p.slideCd = 1.8;
     const k = (hspeed + MOVE.slideBoost) / hspeed;
     p.vx *= k; p.vz *= k;
     events.push('slide');
@@ -244,7 +244,8 @@ export function stepCharacter(world, p, inp, dt, opts = {}) {
       const cur = p.vx * wx + p.vz * wz;
       const add = maxSpeed - cur;
       if (add > 0) {
-        const acc = Math.min(add, (ice ? MOVE.iceAccel : MOVE.accelGround * (opts.accelMul ?? 1)) * dt);
+        // Quake-style: acceleration scales with the target speed so friction never caps walk/sprint below their set values
+        const acc = Math.min(add, (ice ? MOVE.iceAccel : MOVE.accelGround * maxSpeed * (opts.accelMul ?? 1)) * dt);
         p.vx += acc * wx; p.vz += acc * wz;
       }
     } else if (sliding && wl > 1e-4) {

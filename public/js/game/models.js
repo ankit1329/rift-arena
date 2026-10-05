@@ -534,12 +534,21 @@ export function buildWeapon(id, viewmodel = true) {
   const light = wm('light', 0x9aa3b8, { metalness: 0.85, roughness: 0.28 }), accent = wm('accent', 0x4a5468, { metalness: 0.5 });
   const glowColor = def.tracer ?? (id === 'rocket' ? 0xff5a1f : 0x7df9ff);
   const glow = wm('glow' + id + (viewmodel ? 'v' : ''), glowColor, { emissive: glowColor, emissiveIntensity: viewmodel ? 0.7 : 2.6 });
-  const lens = wm('lens' + id, glowColor, { emissive: glowColor, emissiveIntensity: 1.2, transparent: true, opacity: 0.55, roughness: 0.05 });
+  const lens = wm('lens' + id, glowColor, { emissive: glowColor, emissiveIntensity: 0.4, transparent: true, opacity: 0.12, roughness: 0.05, depthWrite: false });
   const muzzle = new THREE.Object3D();
   const sh = (m) => { m.castShadow = !viewmodel; return m; };
   const R = (w, h, d, mat, x, y, z, r = 0.012, rot) => sh(mesh(rbox(w, h, d, r), mat, x, y, z, g, rot));
   const C = (r1, r2, len, mat, x, y, z, seg = 12) => sh(mesh(cylGeo(r1, r2, len, seg), mat, x, y, z, g, [Math.PI / 2, 0, 0]));
   const strip = (len, y, z) => { for (const s of [-1, 1]) R(0.004, 0.012, len, glow, s * 0.041, y, z, 0.002); };
+  // open holographic sight frame you can actually look through when aiming
+  const holo = (cx, cy, cz, w, h) => {
+    R(w + 0.012, 0.012, 0.055, dark, cx, cy - h / 2 - 0.006, cz, 0.004);
+    for (const s of [-1, 1]) R(0.006, h, 0.05, dark, cx + s * (w / 2 + 0.003), cy, cz, 0.002);
+    R(w + 0.012, 0.007, 0.05, dark, cx, cy + h / 2 + 0.003, cz, 0.002);
+    R(w, h, 0.002, lens, cx, cy, cz - 0.02, 0.001);
+  };
+  // sight = point to align with the screen centre while aiming; d = its distance from the eye; ret = HUD reticle
+  const sight = (x, y, z, d, ret) => { g.userData.sight = { x, y, z, d, ret }; };
   switch (id) {
     case 'pistol':
       R(0.05, 0.055, 0.22, light, 0, 0.035, -0.06, 0.01);
@@ -549,7 +558,9 @@ export function buildWeapon(id, viewmodel = true) {
       for (const s of [-1, 1]) R(0.004, 0.01, 0.16, glow, s * 0.026, 0.045, -0.06, 0.002);
       for (let k = 0; k < 4; k++) R(0.052, 0.04, 0.006, dark, 0, 0.035, 0.02 + k * 0.012, 0.002);
       C(0.012, 0.012, 0.04, dark, 0, 0.03, -0.18);
-      R(0.012, 0.015, 0.012, glow, 0, 0.07, -0.16, 0.003);
+      R(0.008, 0.015, 0.012, glow, 0, 0.07, -0.16, 0.003);
+      for (const s of [-1, 1]) R(0.008, 0.016, 0.012, dark, s * 0.012, 0.07, 0.02, 0.002);
+      sight(0, 0.074, -0.16, 0.44, 'post');
       muzzle.position.set(0, 0.03, -0.21); break;
     case 'smg':
       R(0.07, 0.1, 0.3, body, 0, 0, -0.06, 0.015);
@@ -559,7 +570,8 @@ export function buildWeapon(id, viewmodel = true) {
       for (const s of [-1, 1]) R(0.008, 0.008, 0.18, light, s * 0.025, 0.0, 0.17, 0.003);
       R(0.06, 0.08, 0.012, dark, 0, -0.01, 0.26, 0.004);
       C(0.026, 0.026, 0.16, dark, 0, 0.0, -0.29);
-      R(0.03, 0.045, 0.05, dark, 0, 0.09, -0.04, 0.008); R(0.024, 0.03, 0.004, lens, 0, 0.095, -0.065, 0.002);
+      holo(0, 0.1, -0.045, 0.042, 0.034);
+      sight(0, 0.1, -0.065, 0.3, 'dot');
       strip(0.22, 0.02, -0.06);
       muzzle.position.set(0, 0, -0.38); break;
     case 'shotgun':
@@ -570,7 +582,8 @@ export function buildWeapon(id, viewmodel = true) {
       R(0.06, 0.13, 0.24, accent, 0, -0.06, 0.24, 0.02, [0.22, 0, 0]);
       R(0.05, 0.11, 0.06, dark, 0, -0.1, 0.07, 0.012, [0.3, 0, 0]);
       for (let k = 0; k < 4; k++) C(0.012, 0.012, 0.05, glow, 0.048, -0.005, -0.06 + k * 0.03, 8);
-      R(0.02, 0.02, 0.03, glow, 0, 0.065, -0.62, 0.004);
+      R(0.014, 0.016, 0.02, glow, 0, 0.068, -0.62, 0.004);
+      sight(0, 0.078, -0.62, 0.86, 'ring');
       muzzle.position.set(0, 0.03, -0.66); break;
     case 'sniper':
       R(0.07, 0.1, 0.52, body, 0, 0, -0.08, 0.015);
@@ -578,6 +591,7 @@ export function buildWeapon(id, viewmodel = true) {
       R(0.05, 0.05, 0.08, dark, 0, 0.012, -0.97, 0.008);
       C(0.036, 0.036, 0.32, dark, 0, 0.1, -0.06); C(0.046, 0.04, 0.05, dark, 0, 0.1, -0.24); C(0.042, 0.04, 0.04, dark, 0, 0.1, 0.11);
       C(0.034, 0.034, 0.005, lens, 0, 0.1, -0.267);
+      sight(0, 0.1, -0.06, 0.2, 'scope');
       R(0.03, 0.04, 0.06, dark, 0, 0.06, -0.06, 0.008);
       R(0.06, 0.14, 0.3, accent, 0, -0.03, 0.31, 0.02, [0.12, 0, 0]);
       R(0.05, 0.05, 0.14, accent, 0, 0.06, 0.29, 0.015);
@@ -594,7 +608,9 @@ export function buildWeapon(id, viewmodel = true) {
       for (let k = 0; k < 3; k++) C(0.087, 0.087, 0.02, accent, 0, 0.02, -0.3 + k * 0.08, 16);
       R(0.05, 0.14, 0.07, dark, 0, -0.12, -0.05, 0.012);
       R(0.045, 0.12, 0.06, dark, 0, -0.11, 0.12, 0.012, [0.25, 0, 0]);
-      R(0.06, 0.07, 0.14, dark, 0.085, 0.11, -0.2, 0.012); R(0.04, 0.04, 0.005, lens, 0.085, 0.115, -0.272, 0.003);
+      R(0.03, 0.04, 0.08, dark, 0.085, 0.07, -0.2, 0.008);
+      holo(0.085, 0.12, -0.22, 0.05, 0.045);
+      sight(0.085, 0.12, -0.24, 0.34, 'chevron');
       muzzle.position.set(0, 0.02, -0.76); break;
     case 'minigun': {
       R(0.17, 0.17, 0.36, body, 0, 0, 0.05, 0.03);
@@ -609,6 +625,7 @@ export function buildWeapon(id, viewmodel = true) {
       for (const z of [-0.1, -0.56]) { const ring = sh(mesh(cylGeo(0.085, 0.085, 0.035, 16), dark, 0, 0, z, spin)); ring.rotation.x = Math.PI / 2; }
       const core = sh(mesh(cylGeo(0.022, 0.022, 0.62, 8), glow, 0, 0, -0.3, spin)); core.rotation.x = Math.PI / 2;
       g.userData.spin = spin;
+      g.userData.sight = { ret: 'none' };
       muzzle.position.set(0, 0, -0.8); break;
     }
     default: // rifle
@@ -621,7 +638,8 @@ export function buildWeapon(id, viewmodel = true) {
       R(0.045, 0.12, 0.06, dark, 0, -0.1, 0.07, 0.012, [0.3, 0, 0]);
       R(0.055, 0.09, 0.2, accent, 0, -0.01, 0.26, 0.018);
       R(0.062, 0.12, 0.03, dark, 0, -0.01, 0.37, 0.01);
-      R(0.04, 0.045, 0.06, dark, 0, 0.1, -0.04, 0.008); R(0.032, 0.03, 0.004, lens, 0, 0.105, -0.072, 0.002);
+      holo(0, 0.11, -0.045, 0.05, 0.04);
+      sight(0, 0.11, -0.065, 0.32, 'dot');
       strip(0.3, 0.02, -0.08);
       muzzle.position.set(0, 0.015, -0.65);
   }

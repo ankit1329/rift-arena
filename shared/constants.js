@@ -10,7 +10,7 @@ export const RULES = {
   roundStartFreeze: 3,   // seconds of "get ready" at round start
   roundIntermission: 9,  // scoreboard between rounds
   matchEndTime: 14,      // results screen before returning to lobby
-  respawnTime: 3,
+  respawnTime: 4,
   spawnProtection: 2,
   regenDelay: 5,
   regenRate: 10,         // hp / sec
@@ -105,9 +105,9 @@ export const CHARACTER_IDS = Object.keys(CHARACTERS);
 // interval = seconds between shots. spread = radians (cone half-angle) when hip-firing.
 export const WEAPONS = {
   rifle: {
-    id: 'rifle', name: 'Pulse Rifle', slot: 1, type: 'hitscan', dmg: 15, head: 1.8, interval: 0.1, auto: true,
+    id: 'rifle', name: 'Pulse Rifle', slot: 1, type: 'hitscan', dmg: 13, head: 1.9, interval: 0.1, auto: true,
     mag: 30, reserve: 180, reload: 1.6, spread: 0.018, adsSpread: 0.004, range: 220, falloff: [40, 90, 0.6],
-    recoil: 0.012, zoom: 1.35, pellets: 1, tracer: 0x7df9ff, sound: 'rifle', moveMul: 1,
+    recoil: 0.015, zoom: 1.35, pellets: 1, tracer: 0x7df9ff, sound: 'rifle', moveMul: 1,
   },
   pistol: {
     id: 'pistol', name: 'Sidearm', slot: 2, type: 'hitscan', dmg: 30, head: 2.0, interval: 0.2, auto: false,
@@ -115,9 +115,9 @@ export const WEAPONS = {
     recoil: 0.025, zoom: 1.25, pellets: 1, tracer: 0xfff3b0, sound: 'pistol', moveMul: 1.05,
   },
   smg: {
-    id: 'smg', name: 'Viper SMG', slot: 3, type: 'hitscan', dmg: 13, head: 1.6, interval: 0.06, auto: true,
+    id: 'smg', name: 'Viper SMG', slot: 3, type: 'hitscan', dmg: 11, head: 1.6, interval: 0.06, auto: true,
     mag: 40, reserve: 160, reload: 1.4, spread: 0.03, adsSpread: 0.015, range: 120, falloff: [18, 45, 0.5],
-    recoil: 0.008, zoom: 1.2, pellets: 1, tracer: 0xb8ffd9, sound: 'smg', moveMul: 1.05, power: true,
+    recoil: 0.01, zoom: 1.2, pellets: 1, tracer: 0xb8ffd9, sound: 'smg', moveMul: 1.05, power: true,
   },
   shotgun: {
     id: 'shotgun', name: 'Breaker Shotgun', slot: 3, type: 'hitscan', dmg: 11, head: 1.4, interval: 0.85, auto: false,
@@ -135,7 +135,7 @@ export const WEAPONS = {
     pellets: 1, sound: 'rocket', moveMul: 0.92, knock: 16, power: true,
   },
   minigun: {
-    id: 'minigun', name: 'Hellstorm', slot: 3, type: 'hitscan', dmg: 15, head: 1.5, interval: 0.045, auto: true, spinup: 0.45,
+    id: 'minigun', name: 'Hellstorm', slot: 3, type: 'hitscan', dmg: 13, head: 1.5, interval: 0.045, auto: true, spinup: 0.45,
     mag: 250, reserve: 0, reload: 0, spread: 0.035, adsSpread: 0.025, range: 160, falloff: [30, 80, 0.6],
     recoil: 0.004, zoom: 1.1, pellets: 1, tracer: 0xffe14d, sound: 'minigun', moveMul: 0.78, power: true, superWeapon: true,
   },
@@ -162,12 +162,12 @@ export const PICKUPS = {
 };
 
 export const MOVE = {
-  walk: 7.2,
-  sprintMul: 1.45,
+  walk: 6.2,
+  sprintMul: 1.25,
   crouchMul: 0.5,
   adsMul: 0.65,
-  accelGround: 70,
-  accelAir: 14,
+  accelGround: 11,   // x target speed per second (must exceed friction to reach top speed)
+  accelAir: 10,
   friction: 9,
   iceFriction: 0.6,
   iceAccel: 9,
@@ -179,7 +179,7 @@ export const MOVE = {
   crouchEye: 1.0,
   radius: 0.42,
   stepHeight: 0.65,
-  slideBoost: 3.5,
+  slideBoost: 2.2,
   slideTime: 0.85,
   slideFriction: 1.2,
   maxFall: 50,

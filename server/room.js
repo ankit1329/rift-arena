@@ -612,6 +612,8 @@ export class Room {
   }
 
   botFire(p, o, dir, spread) {
+    const hs = Math.hypot(p.body.vx, p.body.vz);
+    spread *= 1 + Math.min(1.8, hs / 4.5) * 0.5; // moving costs bots accuracy too
     const def = this.consumeShot(p, p.cur);
     if (!def) return false;
     if (def.type === 'projectile') this.spawnRocket(p, o, dir);
@@ -749,9 +751,9 @@ export class Room {
       if (info.weapon === 'melee') { pts += SCORE.meleeKill; killer.meleeKills++; medals.push(info.back ? 'BACKSTAB' : 'SMACKDOWN'); }
       if (['rocket', 'grenade', 'barrel', 'slam'].includes(info.weapon)) killer.explosiveKills++;
       if (info.weapon === 'lava') medals.push('HOT FOOT');
-      if (!this.firstBlood) { this.firstBlood = true; pts += SCORE.firstBlood; medals.push('FIRST BLOOD'); this.announce(`${killer.name} drew FIRST BLOOD`, 'fb'); }
+      if (!this.firstBlood) { this.firstBlood = true; pts += SCORE.firstBlood; medals.push('FIRST BLOOD'); this.announce(`${killer.name} drew FIRST BLOOD`, 'fb', { id: killer.id, v: victim.id }); }
       if (killer.lastKiller === victim.id) { pts += SCORE.revenge; medals.push('REVENGE'); killer.lastKiller = null; }
-      if (victimStreak >= 3) { pts += SCORE.shutdown; medals.push('SHUTDOWN'); this.announce(`${killer.name} ended ${victim.name}'s ${victimStreak}-kill streak`, 'shutdown'); }
+      if (victimStreak >= 3) { pts += SCORE.shutdown; medals.push('SHUTDOWN'); this.announce(`${killer.name} ended ${victim.name}'s ${victimStreak}-kill streak`, 'shutdown', { id: killer.id, v: victim.id }); }
       const t = now();
       killer.multi = t - killer.lastKillAt < SCORE.multikillWindow ? killer.multi + 1 : 1;
       killer.lastKillAt = t;
@@ -760,7 +762,7 @@ export class Room {
       const sk = SCORE.streaks[killer.streak];
       if (sk) {
         pts += sk[1]; medals.push(sk[0]);
-        this.announce(killer.streak === 5 ? `${killer.name} is WANTED - visible on everyone's minimap!` : `${killer.name} is on a ${sk[0]}!`, 'streak');
+        this.announce(killer.streak === 5 ? `${killer.name} is WANTED - visible on everyone's minimap!` : `${killer.name} is on a ${sk[0]}!`, 'streak', { id: killer.id, n: killer.streak });
       }
       this.addScore(killer, pts, null);
       this.send(killer, 'medal', { n: medals[0] || 'ELIMINATED', p: pts, all: medals, v: victim.name });
@@ -1138,7 +1140,7 @@ export class Room {
     if (owner !== u.owner && owner !== null && (owner !== u.annOwner || c - (u.annAt || 0) > 12)) {
       u.annOwner = owner; u.annAt = c;
       const who = this.isTeams() ? (owner === 'red' ? 'Red Team' : 'Blue Team') : inside[0].name;
-      this.announce(`${who} is holding the Uplink`, 'uplinkcap');
+      this.announce(`${who} is holding the Uplink`, 'uplinkcap', { owner });
     }
     u.owner = owner; u.contested = contested;
     if (owner !== null) {

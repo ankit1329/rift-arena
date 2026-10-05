@@ -18,7 +18,7 @@ import { store } from '../storage.js';
 const WEAPON_IDS = Object.keys(WEAPONS);
 const INTERP = 0.1;
 const BIG_MEDALS = new Set(['FIRST BLOOD', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'KILLING SPREE', 'UNSTOPPABLE', 'GODLIKE', 'LEGENDARY', 'SHUTDOWN']);
-const MEDAL_VOICE = { 'FIRST BLOOD': 'first_blood', 'DOUBLE KILL': 'double', 'TRIPLE KILL': 'triple', 'QUAD KILL': 'quad', RAMPAGE: 'rampage', 'KILLING SPREE': 'spree', UNSTOPPABLE: 'unstoppable', GODLIKE: 'godlike', LEGENDARY: 'legendary', SHUTDOWN: 'shutdown', REVENGE: 'revenge', HEADSHOT: 'headshot' };
+const MEDAL_VOICE = { 'FIRST BLOOD': 'first_blood', 'DOUBLE KILL': 'double', 'TRIPLE KILL': 'triple', 'QUAD KILL': 'quad', RAMPAGE: 'rampage', 'KILLING SPREE': 'spree', UNSTOPPABLE: 'unstoppable', GODLIKE: 'godlike', LEGENDARY: 'legendary', SHUTDOWN: 'shutdown' }; // only your own big moments are voiced
 
 class Remote {
   constructor(game, info) {
@@ -413,23 +413,25 @@ export class Game {
       const list = m.all && m.all.length ? m.all : [m.n];
       list.forEach((name, i) => setTimeout(() => {
         this.hud.medal(name, i === 0 ? m.p : 0, !BIG_MEDALS.has(name) && name !== 'HEADSHOT');
-        if (MEDAL_VOICE[name] && (name !== 'HEADSHOT' || Math.random() < 0.35)) announcer.event(MEDAL_VOICE[name]);
+        if (MEDAL_VOICE[name]) announcer.event(MEDAL_VOICE[name]);
         sfx.play('medal');
       }, i * 250));
       if (m.v) this.hud.medal(`ELIMINATED ${m.v}`, 0, true);
     });
+    // Tiered announcements: voice/banner only for essentials, quiet text for useful info, kill-feed lines for the rest.
     n.on('ann', (a) => {
-      this.hud.announce(a.text);
-      if (a.kind === 'uplink') { sfx.play('uplink'); const z = this.uplink && UPLINKS[this.uplink.i]; announcer.event('uplink_moved', { zone: (a.text.split(' to ')[1] || z?.name || '') }); }
-      if (a.kind && a.kind.startsWith('spawn:')) { const t = a.kind.slice(6); announcer.event(t === 'quad' ? 'spawn_quad' : t === 'w_minigun' ? 'spawn_minigun' : t === 'mega' ? 'spawn_mega' : 'x'); if (t !== 'quad' && t !== 'w_minigun' && t !== 'mega') sfx.play('power'); }
-      if (a.kind === 'grab' && a.id != null) {
-        const item = { quad: 'Overcharge', w_minigun: 'Hellstorm', mega: 'Mega Health', haste: 'Haste' }[a.type] || 'power-up';
-        if (a.id === this.meId) announcer.event({ quad: 'got_quad', w_minigun: 'got_minigun', mega: 'got_mega' }[a.type] || 'x');
-        else { const p = this.roster.get(a.id); if (p && !(this.isTeams() && p.team === this.myTeam())) announcer.event('enemy_power', { name: p.name, item }); }
+      const me = this.meId;
+      const mine = (owner) => (this.isTeams() ? owner === this.myTeam() : owner === me);
+      switch (a.kind) {
+        case 'uplink': this.hud.announce(a.text, 'info'); sfx.play('uplink', null, 0.35); break;
+        case 'uplinkcap': if (mine(a.owner)) { this.hud.announce('Uplink secured', 'good'); sfx.play('uplink', null, 0.3); } break;
+        case 'grab': if (a.id !== me) this.hud.feedLine(a.text); break; // own pickups already get a medal + sound
+        case 'fb': case 'shutdown': if (a.id === me || a.v === me) this.hud.announce(a.text, 'good'); else this.hud.feedLine(a.text); break;
+        case 'streak': if (a.id !== me && a.n === 5) this.hud.announce(a.text, 'warn'); break; // only WANTED matters to others
+        default:
+          if (a.kind && a.kind.startsWith('spawn:')) { this.hud.announce(a.text, 'info'); sfx.play('power', null, 0.3); }
       }
-      if (a.kind === 'uplinkcap' && this.uplink && (this.isTeams() ? this.uplink.o === this.myTeam() : this.uplink.o === this.meId)) announcer.event('uplink_yours');
-    });
-    n.on('boom', (b) => {
+    });    n.on('boom', (b) => {
       this.effects.explosion(b.x, b.y, b.z, b.r, b.k);
       sfx.play('explosion', [b.x, b.y, b.z], 1);
       const d = Math.hypot(b.x - this.camera.position.x, b.y - this.camera.position.y, b.z - this.camera.position.z);
@@ -459,7 +461,7 @@ export class Game {
     n.on('gthrow', (g) => { if (g.id !== this.meId) { const r = this.players.get(g.id); if (r) sfx.play('grenadeThrow', [r.state.x, r.state.y + 1, r.state.z]); } });
     n.on('gb', (g) => sfx.play('bounce', [g.x, g.y, g.z], 0.8));
     n.on('rl', (r) => { if (r.id !== this.meId) { const p = this.players.get(r.id); if (p) sfx.play('reload', [p.state.x, p.state.y + 1, p.state.z], 0.6); } });
-    n.on('scanned', (s) => { this.hud.announce(`⚠ Revealed by ${s.by}'s sonar`); sfx.play('scan', null, 0.5); announcer.event('spotted'); });
+    n.on('scanned', () => { this.spottedUntil = performance.now() / 1000 + 7; sfx.play('shield', null, 0.5); }); // silent: minimap border pulses red
     n.on('scores', (s) => {
       this.rows = s.rows; this.teamRoundWins = s.teamRoundWins; this.streaks = new Map(s.rows.map((r) => [r.id, r.st]));
       // FFA lead changes involving me
@@ -467,8 +469,8 @@ export class Game {
         const top = [...s.rows].sort((a, b) => b.s - a.s);
         const leader = top[0] && top[0].s > 0 && (!top[1] || top[0].s > top[1].s) ? top[0].id : null;
         if (leader !== this.leader) {
-          if (leader === this.meId) announcer.event('lead_taken');
-          else if (this.leader === this.meId) announcer.event('lead_lost');
+          const t = performance.now() / 1000;
+          if (t - (this.leadMsgAt || 0) > 12 && (leader === this.meId || this.leader === this.meId)) { this.leadMsgAt = t; this.hud.announce(leader === this.meId ? 'You took the lead' : 'You lost the lead', leader === this.meId ? 'good' : 'warn'); }
           this.leader = leader;
         }
       }
@@ -788,7 +790,7 @@ export class Game {
     hud.weapon(L.cur, L.inv, !!L.reloading);
     hud.timer(freeze ? this.liveAt - clock : this.endsAt - clock, this.round, this.rounds, freeze);
     const left = this.endsAt - clock;
-    if (!freeze && left < 10.5 && left > 9 && !this.lastTen) { this.lastTen = true; announcer.event('last_ten'); }
+    if (!freeze && left < 10.5 && left > 9 && !this.lastTen) { this.lastTen = true; this.hud.announce('10 seconds left', 'warn'); }
     if (!freeze && left < 5.5 && left > 0 && Math.ceil(left) !== this.lastTick) { this.lastTick = Math.ceil(left); sfx.play('tick'); }
     const teams = this.isTeams();
     hud.scoreStrip(this.rows, this.meId, teams, this.teamScores, this.settings?.scoreLimit ?? 2500);
@@ -808,7 +810,10 @@ export class Game {
       }
     }
     const enemyTarget = target && !this.isTeammate(target) && !(target.state.fl & 16);
-    hud.crosshair(spreadPx, enemyTarget, !L.alive || (def.scope && L.adsT > 0.85));
+    const sight = L.vmWeapon?.userData.sight;
+    const sightAim = sight && sight.ret !== 'none';
+    hud.crosshair(spreadPx, enemyTarget, !L.alive || (sightAim && L.adsT > 0.35));
+    hud.adsReticle(sightAim && sight.ret !== 'scope' && L.alive && L.adsT > 0.7 ? sight.ret : null, hex(def.tracer ?? 0xff3d4a), enemyTarget);
     hud.set('tn', hud.el['target-name'], 'textContent', enemyTarget ? target.info.name : '');
     // uplink
     const u = this.uplink;
@@ -855,6 +860,7 @@ export class Game {
       this.mmT = 0;
       hud.minimap(L.alive ? { x: L.body.x, z: L.body.z, yaw: L.yaw } : null, others, u && u.i >= 0 ? UPLINKS[u.i] : null, this.uplinkColor || '#ffffff', bigs);
     }
+    hud.set('spot', hud.el.minimap, 'className', (this.spottedUntil || 0) > performance.now() / 1000 ? 'spotted' : '');
     hud.updateDamageNumbers(dt, (x, y, z) => this.project(x, y, z));
     hud.netinfo(store.settings.showFps, this.fps, this.ping);
   }

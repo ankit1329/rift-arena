@@ -96,6 +96,12 @@ export class Hud {
     this.set('chc', this.el.crosshair, 'className', (onEnemy ? 'enemy ' : '') + (hidden ? 'hidden-x' : ''));
   }
 
+  adsReticle(type, color, onEnemy) {
+    const el = this.el['ads-reticle'] || (this.el['ads-reticle'] = document.getElementById('ads-reticle'));
+    this.set('adr', el, 'className', type ? 'on ' + type : '');
+    if (type) this.set('adc', el.style, '--rc', ''), el.style.setProperty('--rc', onEnemy ? '#ff3d4a' : color);
+  }
+
   hitmarker(head, kill) {
     const h = this.el.hitmarker;
     h.className = '';
@@ -147,15 +153,24 @@ export class Hud {
     setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 600); }, 6000);
   }
 
-  announce(text) {
+  // Quiet one-liners under the timer (max 2 on screen, short-lived). kind: info | good | warn
+  announce(text, kind = 'info') {
     const d = document.createElement('div');
-    d.className = 'ann';
+    d.className = 'ann ' + kind;
     d.textContent = text;
     this.el.announce.appendChild(d);
-    while (this.el.announce.children.length > 3) this.el.announce.firstChild.remove();
-    setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 3500);
+    while (this.el.announce.children.length > 2) this.el.announce.firstChild.remove();
+    setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 600); }, 2600);
   }
-
+  // Low-priority events go into the kill feed as small grey lines instead of interrupting the player.
+  feedLine(text) {
+    const div = document.createElement('div');
+    div.className = 'kf info';
+    div.textContent = text;
+    this.el.killfeed.prepend(div);
+    while (this.el.killfeed.children.length > 6) this.el.killfeed.lastChild.remove();
+    setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 600); }, 4500);
+  }
   centerMsg(text, sub = '', dur = 1.6) {
     const el = this.el['center-msg'];
     el.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : '');

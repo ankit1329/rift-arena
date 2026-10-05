@@ -384,3 +384,23 @@ table.sb tr.team-blue td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 @keyframes afxRing { 0% { opacity: 0.95; transform: scale(0.4); } 100% { opacity: 0; transform: scale(48); } }
 #ability-fx.cloak .afx-edge { background: repeating-linear-gradient(0deg, rgba(var(--ac), 0.05) 0 2px, transparent 2px 5px), radial-gradient(ellipse at center, transparent 50%, rgba(var(--ac), 0.32) 100%); }
 #ability-fx.fortify .afx-edge { background: radial-gradient(ellipse at center, transparent 55%, rgba(var(--ac), 0.34) 100%); box-shadow: inset 0 0 0 3px rgba(var(--ac), 0.25); }
+
+/* quieter announcements + minimap spotted pulse */
+.ann { font-size: 13px; padding: 3px 12px; border: 0; background: rgba(5, 9, 20, 0.55); color: var(--muted); }
+.ann.good { color: var(--good); }
+.ann.warn { color: var(--warn); }
+.kf.info { font-size: 12px; color: var(--muted); background: rgba(5, 9, 20, 0.5); font-family: var(--body); }
+#minimap.spotted { border: 2px solid var(--bad); animation: spotted 0.9s ease-in-out infinite; }
+@keyframes spotted { 50% { border-color: rgba(255, 71, 87, 0.2); background: rgba(120, 10, 25, 0.55); } }
+
+/* ADS reticles (drawn crisp in screen space, aligned with each gun's sight) */
+#ads-reticle { left: 50%; top: 50%; width: 0; height: 0; display: none; --rc: #ff3d4a; }
+#ads-reticle.on { display: block; }
+#ads-reticle i { position: absolute; display: block; }
+#ads-reticle.dot i { width: 5px; height: 5px; left: -2.5px; top: -2.5px; border-radius: 50%; background: var(--rc); box-shadow: 0 0 6px var(--rc), 0 0 2px var(--rc); }
+#ads-reticle.dot::after { content: ''; position: absolute; width: 26px; height: 26px; left: -13px; top: -13px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent); }
+#ads-reticle.post i { width: 3px; height: 3px; left: -1.5px; top: -1.5px; background: #fff; box-shadow: 0 0 3px #000; }
+#ads-reticle.ring i { width: 4px; height: 4px; left: -2px; top: -2px; border-radius: 50%; background: var(--rc); }
+#ads-reticle.ring::after { content: ''; position: absolute; width: 60px; height: 60px; left: -30px; top: -30px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--rc) 70%, transparent); box-shadow: 0 0 4px rgba(0,0,0,.6); }
+#ads-reticle.chevron i { width: 14px; height: 14px; left: -7px; top: -2px; border-left: 2px solid var(--rc); border-top: 2px solid var(--rc); transform: rotate(45deg); filter: drop-shadow(0 0 3px var(--rc)); }
+#ads-reticle.chevron::after { content: ''; position: absolute; left: -1px; top: 14px; width: 2px; height: 26px; background: repeating-linear-gradient(to bottom, var(--rc) 0 2px, transparent 2px 8px); }

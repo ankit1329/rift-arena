@@ -10,9 +10,9 @@ export function getNav() { if (!nav) { nav = new NavGrid(); console.log(`[nav] $
 const SKILL = {
   // err = persistent aim wobble (rad), lag = how much target strafing throws off aim, spread = extra weapon spread,
   // burst = [seconds firing, seconds pausing] (trigger discipline), head = chance to aim at the head
-  easy:   { react: 1.0, turn: 3, err: 0.11, lag: 0.55, cone: 0.09, see: 45, strafe: 0.3, nade: 0.03, fov: 1.2, spread: 0.05, burst: [0.45, 0.8], head: 0 },
-  normal: { react: 0.55, turn: 5.5, err: 0.055, lag: 0.3, cone: 0.065, see: 65, strafe: 0.6, nade: 0.1, fov: 1.5, spread: 0.02, burst: [0.9, 0.45], head: 0.1 },
-  hard:   { react: 0.25, turn: 10, err: 0.022, lag: 0.12, cone: 0.045, see: 90, strafe: 1, nade: 0.2, fov: 2.0, spread: 0.004, burst: [2.5, 0.15], head: 0.3 },
+  easy:   { react: 1.0, turn: 3, err: 0.11, lag: 0.55, cone: 0.09, see: 40, strafe: 0.25, nade: 0.03, fov: 1.2, spread: 0.05, burst: [0.45, 0.8], head: 0 },
+  normal: { react: 0.55, turn: 5.5, err: 0.055, lag: 0.3, cone: 0.065, see: 55, strafe: 0.45, nade: 0.1, fov: 1.5, spread: 0.02, burst: [0.9, 0.45], head: 0.1 },
+  hard:   { react: 0.25, turn: 10, err: 0.022, lag: 0.12, cone: 0.045, see: 75, strafe: 0.75, nade: 0.2, fov: 2.0, spread: 0.004, burst: [2.5, 0.15], head: 0.3 },
 };
 const now = () => performance.now() / 1000;
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -149,7 +149,10 @@ export class Bot {
       let approach = d > pref * 1.3 ? 0.7 : d < pref * 0.6 ? -0.6 : 0;
       mx = mx * 0.35 + sx * sk.strafe + tx * approach;
       mz = mz * 0.35 + sz * sk.strafe + tz * approach;
-      if (Math.random() < dt * 0.6 * sk.strafe && b.onGround) this.jumpUntil = t + 0.1;
+      if (Math.random() < dt * 0.12 * sk.strafe && b.onGround) this.jumpUntil = t + 0.1;
+      // sometimes hold a position (crouched) at a comfortable range instead of dancing around
+      if (t > (this.holdPickAt || 0)) { this.holdPickAt = t + 1.5 + Math.random() * 2; this.holding = p.hp > p.maxHp * 0.45 && Math.random() < 0.4; }
+      if (this.holding && d > pref * 0.6 && d < pref * 1.4) { mx *= 0.15; mz *= 0.15; this.crouchUntil = t + 0.2; }
       if (Math.random() < dt * 0.15 && WEAPONS[p.cur].id === 'sniper') this.crouchUntil = t + 1.5;
     }
     if (t < this.jumpUntil) inp.jump = true;

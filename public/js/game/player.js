@@ -219,7 +219,8 @@ export class LocalPlayer {
     // ----- movement input -----
     const k = (c) => (act && input.down(c) ? 1 : 0);
     const inp = {
-      f: k('KeyW') - k('KeyS'), s: k('KeyD') - k('KeyA'), jump: !!k('Space'), sprint: !!(k('ShiftLeft') || k('ShiftRight')),
+      // jump needs a fresh press (buffered 0.15s so it still lands on time) - no auto bunny-hopping; holding the trigger cancels sprint
+      f: k('KeyW') - k('KeyS'), s: k('KeyD') - k('KeyA'), jump: act && t - (this.jumpPressedAt = input.hit('Space') ? t : this.jumpPressedAt || -9) < 0.15, sprint: !!(k('ShiftLeft') || k('ShiftRight')) && !(act && input.mouse.l),
       crouch: false, yaw: this.yaw, ads: false,
     };
     // crouch: hold (default) or toggle; C or Ctrl
@@ -246,7 +247,8 @@ export class LocalPlayer {
       while (this.acc >= DT) {
         this.acc -= DT;
         const evs = stepCharacter(game.phys, this.body, inp, DT, { speedMul, noInput: !canMove, accelMul: this.character === 'volt' ? 1.3 : 1 });
-        for (const e of evs) this.onMoveEvent(e);
+        for (const e of evs) { this.onMoveEvent(e); if (e === 'jump') this.jumpPressedAt = -9; }
+        if (this.body.sprinting) this.lastSprintT = t;
       }
     }
     // ----- actions -----
@@ -331,6 +333,7 @@ export class LocalPlayer {
       if (input.mouse.lPressed) sfx.play('spin');
     }
     if (t < this.switchUntil || this.meleeT > 0.25) return;
+    if (t - (this.lastSprintT || -9) < 0.2) return; // sprint-to-fire delay: stop running before you can shoot
     const want = def.auto ? input.mouse.l : input.mouse.lPressed || (input.mouse.l && t - this.lastShot > def.interval + 0.15 && def.id !== 'sniper');
     if (!want) return;
     if (def.spinup && this.spin < 1) return;
@@ -367,7 +370,9 @@ export class LocalPlayer {
     const b = this.body;
     const hs = Math.hypot(b.vx, b.vz);
     let sp = def.spread + (def.adsSpread - def.spread) * this.adsT;
-    sp *= 1 + Math.min(1.2, hs / 8) * (def.id === 'sniper' && this.adsT > 0.9 ? 0.3 : 1);
+    // moving hurts accuracy a lot; standing still tightens it - rewards stopping to aim from cover
+    sp *= 1 + Math.min(1.8, hs / 4.5) * (def.id === 'sniper' && this.adsT > 0.9 ? 0.3 : 1);
+    if (hs < 0.6 && b.onGround) sp *= 0.75;
     if (!b.onGround) sp *= 1.7;
     if (b.crouch && b.onGround) sp *= 0.7;
     return sp;
@@ -516,9 +521,12 @@ export class LocalPlayer {
     const t = performance.now() / 1000;
     const def = this.def;
     const hip = new THREE.Vector3(0.18, -0.19, -0.4);
-    const adsPos = new THREE.Vector3(0, -0.088, -0.28);
-    if (def.id === 'rocket') { hip.set(0.24, -0.2, -0.35); adsPos.set(0.12, -0.16, -0.3); }
-    if (def.id === 'minigun') { hip.set(0.22, -0.26, -0.38); adsPos.set(0.12, -0.22, -0.35); }
+    if (def.id === 'rocket') hip.set(0.24, -0.2, -0.35);
+    if (def.id === 'minigun') hip.set(0.22, -0.26, -0.38);
+    // ADS: put the weapon's sight point exactly on the screen centre at its eye-relief distance
+    const sight = this.vmWeapon.userData.sight;
+    const S = this.vmHolder.scale.x;
+    const adsPos = sight && sight.d ? new THREE.Vector3(-sight.x * S, -sight.y * S, -sight.d - sight.z * S) : hip.clone().add(new THREE.Vector3(-0.07, 0.04, 0.03));
     const p = hip.lerp(adsPos, this.adsT);
     const hs = Math.hypot(this.body.vx, this.body.vz);
     const bobAmt = this.body.onGround ? Math.min(1, hs / 8) * (1 - this.adsT * 0.85) : 0;
