@@ -8,8 +8,7 @@
     "dev": "node --watch server/index.js",
     "test": "node test/physics.test.js && node test/nav.test.js",
     "test:match": "node test/server.test.js 40",
-    "test:bots": "node test/bots.test.js 60",
-    "build": "node scripts/build-static.js"
+    "test:bots": "node test/bots.test.js 60"
   },
   "keywords": [],
   "author": "",

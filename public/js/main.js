@@ -8,7 +8,7 @@ import { sfx } from './audio.js';
 import { esc, hex } from './game/hud.js';
 
 const $ = (id) => document.getElementById(id);
-// Game server origin: same origin in local dev, configured URL on static hosting (Netlify).
+// Game server origin: same origin by default; set window.RIFT_SERVER (public/config.js) to use a separate server.
 const SERVER = window.RIFT_SERVER || '';
 const NO_SERVER = window.RIFT_STATIC && !SERVER;
 const socket = NO_SERVER ? io('http://invalid.localhost', { autoConnect: false }) : io(SERVER || undefined, { transports: ['websocket', 'polling'] });
