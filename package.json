@@ -1,0 +1,27 @@
+{
+  "name": "rift-arena",
+  "version": "1.0.0",
+  "description": "Rift Arena - 8 player online 3D arena shooter in the browser",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node test/physics.test.js && node test/nav.test.js",
+    "test:match": "node test/server.test.js 40",
+    "test:bots": "node test/bots.test.js 60"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^18.0.5",
+    "express": "^5.2.1",
+    "mongodb": "^7.7.0",
+    "socket.io": "^4.8.4",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  },
+  "type": "module"
+}

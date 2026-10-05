@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rift Arena</title>
+  <meta name="description" content="Rift Arena - an 8 player online 3D arena shooter in your browser." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><polygon points='32,4 60,32 32,60 4,32' fill='%237df9ff'/><polygon points='32,16 48,32 32,48 16,32' fill='%23101225'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+
+  <!-- ================= MAIN MENU ================= -->
+  <section id="menu" class="screen active">
+    <div class="menu-left">
+      <div class="logo">
+        <div class="logo-mark"></div>
+        <h1>RIFT<span>ARENA</span></h1>
+        <p class="tagline">8-player arena combat · The Citadel</p>
+      </div>
+      <label class="field">
+        <span>Callsign</span>
+        <input id="name-input" maxlength="16" autocomplete="off" spellcheck="false" />
+      </label>
+      <div class="menu-buttons">
+        <button class="btn primary big" id="btn-quick">Quick Play</button>
+        <button class="btn" id="btn-create">Create Room</button>
+        <div class="join-row">
+          <input id="code-input" maxlength="5" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" />
+          <button class="btn" id="btn-join">Join</button>
+        </div>
+        <div class="menu-small">
+          <button class="btn ghost" id="btn-howto">How to Play</button>
+          <button class="btn ghost" id="btn-settings">Settings</button>
+          <button class="btn ghost" id="btn-leader">Leaderboard</button>
+        </div>
+      </div>
+      <p class="menu-status" id="menu-status"></p>
+    </div>
+    <div class="menu-right">
+      <div class="panel">
+        <div class="panel-head"><h3>Open Rooms</h3><span class="muted" id="rooms-count"></span></div>
+        <div id="room-list" class="room-list"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Your Career</h3><span class="muted">saved on this device</span></div>
+        <div id="career" class="career"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= LOBBY ================= -->
+  <section id="lobby" class="screen">
+    <header class="lobby-head">
+      <div>
+        <h2 id="lobby-name">Room</h2>
+        <div class="lobby-meta">
+          <span class="code-chip" id="lobby-code" title="Click to copy invite link">-----</span>
+          <span class="muted" id="lobby-mode"></span>
+        </div>
+      </div>
+      <div class="lobby-actions">
+        <button class="btn ghost" id="btn-leave">Leave</button>
+        <button class="btn primary big" id="btn-ready">Ready</button>
+      </div>
+    </header>
+    <div class="lobby-grid">
+      <div class="panel char-panel">
+        <div class="panel-head"><h3>Select Operative</h3></div>
+        <div class="char-grid" id="char-grid"></div>
+        <div class="char-detail">
+          <canvas id="preview"></canvas>
+          <div class="char-info" id="char-info"></div>
+        </div>
+      </div>
+      <div class="panel players-panel">
+        <div class="panel-head"><h3>Players</h3><span class="muted" id="player-count"></span></div>
+        <div id="team-pick" class="team-pick hidden">
+          <button class="btn team red" data-team="red">Join Red</button>
+          <button class="btn team blue" data-team="blue">Join Blue</button>
+        </div>
+        <div id="player-list" class="player-list"></div>
+        <div class="settings-box" id="settings-box">
+          <h4>Match Settings <span class="muted" id="host-note"></span></h4>
+          <div class="settings-grid">
+            <label>Mode<select id="set-mode"><option value="ffa">Free For All</option><option value="tdm">Team Battle</option></select></label>
+            <label>Rounds<select id="set-rounds"><option value="1">1 round</option><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
+            <label>Round time<select id="set-time"><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="180">3:00</option><option value="240">4:00</option><option value="300">5:00</option></select></label>
+            <label>Score limit<select id="set-score"><option value="1000">1000</option><option value="1500">1500</option><option value="2500">2500</option><option value="4000">4000</option></select></label>
+            <label>Bots<select id="set-bots"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
+            <label>Bot skill<select id="set-skill"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+          </div>
+        </div>
+      </div>
+      <div class="panel chat-panel">
+        <div class="panel-head"><h3>Chat</h3></div>
+        <div id="lobby-chat" class="chat-log"></div>
+        <form id="lobby-chat-form"><input id="lobby-chat-input" maxlength="160" placeholder="Say something…" autocomplete="off" /></form>
+      </div>
+    </div>
+    <div id="countdown" class="countdown hidden"><span>Match starts in</span><b id="countdown-num">5</b></div>
+  </section>
+
+  <!-- ================= HUD ================= -->
+  <section id="hud" class="screen hud">
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="top-center">
+      <div id="round-label">ROUND 1/3</div>
+      <div id="timer">3:00</div>
+      <div id="score-strip"></div>
+      <div id="uplink-hud"></div>
+    </div>
+    <div id="killfeed"></div>
+    <div id="announce"></div>
+    <div id="center-msg"></div>
+    <div id="medals"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitmarker"></div>
+    <div id="dmg-ring"></div>
+    <div id="target-name"></div>
+    <div id="uplink-marker"><div class="um-icon"></div><span></span></div>
+    <div id="dmg-numbers"></div>
+    <div id="scope"><div class="scope-ring"></div></div>
+    <div id="hurt-flash"></div>
+    <div id="vitals">
+      <div class="char-tag" id="hud-char"></div>
+      <div class="bar-row"><span class="bar-icon">✚</span><div class="bar hp"><div id="hp-fill"></div><div id="hp-ghost"></div></div><b id="hp-num">100</b></div>
+      <div class="bar-row"><span class="bar-icon">⬢</span><div class="bar ar"><div id="ar-fill"></div></div><b id="ar-num">0</b></div>
+      <div id="effects"></div>
+    </div>
+    <div id="ability"><div class="ab-ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" class="bg"/><circle cx="32" cy="32" r="28" class="fg" id="ab-arc"/></svg><span id="ab-icon"></span><b id="ab-cd"></b></div><div class="ab-key">E</div><div class="ab-name" id="ab-name"></div></div>
+    <div id="weapons">
+      <div id="ammo"><b id="ammo-mag">30</b><span id="ammo-res">/ 180</span></div>
+      <div id="weapon-name">Pulse Rifle</div>
+      <div id="slots"></div>
+      <div id="grenades"></div>
+    </div>
+    <div id="chat"><div id="chat-log"></div><form id="chat-form"><span id="chat-scope">ALL</span><input id="chat-input" maxlength="160" autocomplete="off" /></form></div>
+    <div id="netinfo"></div>
+    <div id="death-screen"><div class="ds-title">ELIMINATED</div><div id="ds-killer"></div><div id="ds-timer"></div><div class="muted">Tip: <span id="ds-tip"></span></div></div>
+    <div id="scoreboard"></div>
+    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift sprint · C slide · E ability · G grenade · Enter chat · Tab scores</span></div></div>
+  </section>
+
+  <!-- ================= OVERLAYS ================= -->
+  <section id="round-end" class="overlay"></section>
+  <section id="match-end" class="overlay"></section>
+  <section id="pause" class="overlay">
+    <div class="modal small">
+      <h2>Paused</h2>
+      <p class="muted">The match keeps running.</p>
+      <button class="btn primary" id="btn-resume">Resume</button>
+      <div class="pause-ops"><span class="muted">Switch operative (applies on respawn)</span><div id="pause-chars"></div></div>
+      <button class="btn" id="btn-pause-settings">Settings</button>
+      <button class="btn ghost" id="btn-quit">Leave Match</button>
+    </div>
+  </section>
+  <section id="modal-settings" class="overlay">
+    <div class="modal">
+      <h2>Settings</h2>
+      <div class="settings-list">
+        <label>Mouse sensitivity <input type="range" id="opt-sens" min="0.2" max="3" step="0.05" /><output id="opt-sens-v"></output></label>
+        <label>Aim (ADS) sensitivity <input type="range" id="opt-adssens" min="0.2" max="1.5" step="0.05" /><output id="opt-adssens-v"></output></label>
+        <label>Field of view <input type="range" id="opt-fov" min="70" max="110" step="1" /><output id="opt-fov-v"></output></label>
+        <label>Master volume <input type="range" id="opt-vol" min="0" max="1" step="0.05" /><output id="opt-vol-v"></output></label>
+        <label>Graphics quality <select id="opt-quality"><option value="high">High (bloom + shadows)</option><option value="medium">Medium (shadows)</option><option value="low">Low (fastest)</option></select></label>
+        <label class="check"><input type="checkbox" id="opt-invert" /> Invert mouse Y</label>
+        <label class="check"><input type="checkbox" id="opt-voice" /> Announcer voice</label>
+        <label class="check"><input type="checkbox" id="opt-fps" /> Show FPS / ping</label>
+        <label class="check"><input type="checkbox" id="opt-toggleads" /> Toggle aim (instead of hold)</label>
+      </div>
+      <button class="btn primary" data-close>Done</button>
+    </div>
+  </section>
+  <section id="modal-howto" class="overlay">
+    <div class="modal wide">
+      <h2>How to Play</h2>
+      <div class="howto">
+        <div>
+          <h4>Objective</h4>
+          <p>Matches are played over rounds (best of 3 by default). The highest score when the round timer runs out, or the first to the score limit, wins the round. Win the most rounds to win the match.</p>
+          <h4>Scoring</h4>
+          <ul>
+            <li>Elimination <b>+100</b> · Headshot kill <b>+50</b> · Melee kill <b>+50</b></li>
+            <li>Assist <b>+40</b> · First Blood <b>+50</b> · Revenge <b>+30</b> · Shutdown <b>+75</b></li>
+            <li>Multi-kills and kill streaks award big bonuses</li>
+            <li>Hold the <b>Uplink</b> zone alone: <b>+6/sec</b>. It moves every 50s.</li>
+            <li>Dying to your own explosion or lava: <b>−50</b></li>
+          </ul>
+          <h4>Risk & reward</h4>
+          <ul>
+            <li><b>Hellstorm</b> minigun sits on top of the Citadel. Use the jump pads.</li>
+            <li><b>Overcharge</b> (2× damage) waits on an island in the lava.</li>
+            <li><b>Mega Health</b> is in the open on the frozen lake.</li>
+            <li>Reach a 5-kill streak and you become <b>WANTED</b>, shown to everyone on the minimap.</li>
+            <li>Shoot <b>explosive barrels</b> near enemies. Rockets and grenades push players around, even into lava.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Controls</h4>
+          <table class="keys">
+            <tr><td>WASD</td><td>Move</td></tr><tr><td>Mouse</td><td>Aim · LMB fire · RMB aim down sights</td></tr>
+            <tr><td>Space</td><td>Jump (hold to bunny hop)</td></tr><tr><td>Shift</td><td>Sprint</td></tr>
+            <tr><td>C</td><td>Crouch · slide while sprinting</td></tr><tr><td>E</td><td>Operative ability</td></tr>
+            <tr><td>G</td><td>Throw frag grenade</td></tr><tr><td>V / F</td><td>Melee (backstabs deal 2×)</td></tr>
+            <tr><td>R</td><td>Reload</td></tr><tr><td>1 2 3 / wheel / Q</td><td>Switch weapons</td></tr>
+            <tr><td>Enter</td><td>Chat (start with /t for team chat)</td></tr><tr><td>Tab</td><td>Scoreboard</td></tr>
+          </table>
+          <h4>Map features</h4>
+          <p>Jump pads launch you to high ground. Corner teleporters link opposite corners. The frozen lake is slippery, lava burns, and the platforms over the lava keep moving.</p>
+        </div>
+      </div>
+      <button class="btn primary" data-close>Got it</button>
+    </div>
+  </section>
+  <section id="modal-leader" class="overlay">
+    <div class="modal">
+      <h2>Global Leaderboard</h2>
+      <div id="leader-table"></div>
+      <button class="btn primary" data-close>Close</button>
+    </div>
+  </section>
+  <section id="modal-create" class="overlay">
+    <div class="modal small">
+      <h2>Create Room</h2>
+      <label class="field"><span>Room name</span><input id="room-name-input" maxlength="24" /></label>
+      <label class="check"><input type="checkbox" id="room-public" checked /> List publicly in the room browser</label>
+      <button class="btn primary" id="btn-create-go">Create</button>
+      <button class="btn ghost" data-close>Cancel</button>
+    </div>
+  </section>
+  <div id="toast"></div>
+  <div id="loading"><div class="spinner"></div><span>Building the arena…</span></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
