@@ -1,0 +1,17 @@
+# Render blueprint for the realtime game server (free web services support WebSockets).
+# Render dashboard -> New -> Blueprint -> pick this repo. Then set MONGODB_URI in the service env.
+services:
+  - type: web
+    name: rift-arena-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: rift_arena

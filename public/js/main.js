@@ -8,7 +8,10 @@ import { sfx } from './audio.js';
 import { esc, hex } from './game/hud.js';
 
 const $ = (id) => document.getElementById(id);
-const socket = io({ transports: ['websocket', 'polling'] });
+// Game server origin: same origin in local dev, configured URL on static hosting (Netlify).
+const SERVER = window.RIFT_SERVER || '';
+const NO_SERVER = window.RIFT_STATIC && !SERVER;
+const socket = NO_SERVER ? io('http://invalid.localhost', { autoConnect: false }) : io(SERVER || undefined, { transports: ['websocket', 'polling'] });
 let game = null;
 let me = { id: 0 };
 let lobby = null;
@@ -54,7 +57,7 @@ $('btn-leader').onclick = async () => {
   overlay('modal-leader', true);
   $('leader-table').innerHTML = '<p class="muted">Loading…</p>';
   try {
-    const r = await (await fetch('/api/leaderboard')).json();
+    const r = await (await fetch(SERVER + '/api/leaderboard')).json();
     if (!r.rows.length) { $('leader-table').innerHTML = '<p class="empty">No matches recorded yet. Be the first!</p>'; return; }
     $('leader-table').innerHTML = `<table class="lb"><tr><th>#</th><th>Player</th><th>Wins</th><th>Matches</th><th>Kills</th><th>K/D</th><th>Best streak</th></tr>${r.rows.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.wins}</td><td>${p.matches}</td><td>${p.kills}</td><td>${(p.kills / Math.max(1, p.deaths)).toFixed(2)}</td><td>${p.bestStreak || 0}</td></tr>`).join('')}</table><p class="muted">Source: ${r.source === 'mongodb' ? 'global (MongoDB)' : 'this server session'}</p>`;
   } catch { $('leader-table').innerHTML = '<p class="empty">Could not load leaderboard.</p>'; }
@@ -369,6 +372,7 @@ setInterval(() => {
 }, 2000);
 
 socket.on('connect', () => { $('menu-status').textContent = ''; });
+socket.on('connect_error', () => { $('menu-status').textContent = 'Cannot reach the game server - retrying…'; });
 socket.on('disconnect', () => {
   toast('Disconnected from server');
   if (inMatch) { inMatch = false; game.endMatch(); }
@@ -388,6 +392,7 @@ function boot() {
   const loop = () => { const t = performance.now(); preview.render((t - last) / 1000); last = t; requestAnimationFrame(loop); };
   loop();
   setTimeout(() => $('loading').classList.add('done'), 300);
+  if (NO_SERVER) $('menu-status').textContent = 'Game server is not configured for this deployment (RIFT_SERVER_URL).';
   if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) {
     $('menu-status').innerHTML = '<span class="touch-warn">Rift Arena needs a keyboard and mouse. Open it on a desktop browser to play.</span>';
   }

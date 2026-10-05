@@ -18,6 +18,7 @@ const noCache = { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'
 app.use(express.static(path.join(root, 'public'), { extensions: ['html'], ...noCache }));
 app.use('/shared', express.static(path.join(root, 'shared'), noCache));
 app.use('/vendor/three', express.static(path.join(root, 'node_modules/three')));
+app.use('/api', (req, res, next) => { res.setHeader('Access-Control-Allow-Origin', '*'); next(); });
 app.get('/api/leaderboard', async (req, res) => res.json({ source: dbStatus, rows: await leaderboard(25) }));
 app.get('/api/health', (req, res) => res.json({ ok: true, rooms: manager.rooms.size, db: dbStatus }));
 
