@@ -91,23 +91,23 @@ io.on('connection', (socket) => {
     socket.join('browser');
   };
 
-  const join = (r, name, character, ack) => {
+  const join = (r, name, character, ack, cos) => {
     if (r === room && player) return A(ack)({ ok: true, id: player.id, code: r.code, lobby: r.lobbyState() });
     leave();
     if (!manager.rooms.has(r.code)) return A(ack)({ error: 'Room closed' });
-    const p = r.addHuman(socket, clean(name) || 'Player', character);
+    const p = r.addHuman(socket, clean(name) || 'Player', character, cos);
     if (!p) return A(ack)({ error: 'Room is full' });
     room = r; player = p;
     socket.leave('browser');
     A(ack)({ ok: true, id: p.id, code: r.code, lobby: r.lobbyState() });
   };
 
-  on('room:quick', (d, ack) => join(manager.quickPlay(), d?.name, d?.character, ack));
-  on('room:create', (d, ack) => join(manager.create(clean(d?.room, 24), d?.isPublic !== false), d?.name, d?.character, ack));
+  on('room:quick', (d, ack) => join(manager.quickPlay(), d?.name, d?.character, ack, d?.cos));
+  on('room:create', (d, ack) => join(manager.create(clean(d?.room, 24), d?.isPublic !== false), d?.name, d?.character, ack, d?.cos));
   on('room:join', (d, ack) => {
     const r = manager.rooms.get(clean(d?.code, 8).toUpperCase());
     if (!r) return A(ack)({ error: 'Room not found' });
-    join(r, d?.name, d?.character, ack);
+    join(r, d?.name, d?.character, ack, d?.cos);
   });
   on('room:leave', (d, ack) => { leave(); A(ack)({ ok: true }); socket.emit('rooms', manager.list()); });
   on('rooms', () => socket.emit('rooms', manager.list()));
@@ -116,6 +116,7 @@ io.on('connection', (socket) => {
   on('ready', (v) => room && room.setReady(player, v));
   on('char', (c) => room && room.setCharacter(player, c));
   on('team', (t) => room && room.setTeam(player, t));
+  on('cos', (c) => room && room.setCosmetics(player, c));
   on('settings', (s) => room && s && room.updateSettings(player, s));
   on('chat', (d) => {
     if (!room) return;

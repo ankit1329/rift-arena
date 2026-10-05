@@ -91,7 +91,7 @@ export class Effects {
     this.decalGeo = new THREE.CircleGeometry(0.09, 8);
     this.decalMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     this.rings = [];
-    this.shapeGeos = { sphere: new THREE.SphereGeometry(1, 16, 12), ring: new THREE.RingGeometry(0.85, 1, 48), wire: new THREE.SphereGeometry(1, 24, 16) };
+    this.shapeGeos = { sphere: new THREE.SphereGeometry(1, 16, 12), ring: new THREE.RingGeometry(0.85, 1, 48), wire: new THREE.SphereGeometry(1, 24, 16), ghost: new THREE.CapsuleGeometry(0.36, 1.05, 4, 10) };
     this.shapePool = [];
     this.flashPool = [];
     this.warm = 0;
@@ -238,6 +238,14 @@ export class Effects {
     w.m.position.set(x, y, z);
     this.rings.push({ s: w, m: w.m, life, max: life, r, kind: 'sphere' });
   }
+  // translucent silhouette left behind by Blink
+  afterimage(x, y, z, color) {
+    const s = this.getShape('ghost');
+    s.m.material.color.set(color).multiplyScalar(1.6);
+    s.m.scale.setScalar(1);
+    s.m.position.set(x, y + 0.9, z);
+    this.rings.push({ s, m: s.m, life: 0.6, max: 0.6, r: 1, kind: 'ghost' });
+  }
   burst(x, y, z, color, n = 30, speed = 5, life = 0.8, size = 0.15, grav = 2) {
     tmpC.set(color);
     for (let i = 0; i < n; i++) {
@@ -306,6 +314,7 @@ export class Effects {
     this.rings = this.rings.filter((r) => {
       r.life -= dt;
       const k = 1 - Math.max(0, r.life) / r.max;
+      if (r.kind === 'ghost') { r.m.material.opacity = 0.55 * (1 - k); r.m.position.y += 0.002; if (r.life <= 0) { r.m.visible = false; r.s.busy = false; return false; } return true; }
       r.m.scale.setScalar(0.2 + r.r * (r.kind === 'sphere' ? Math.sqrt(k) : k));
       r.m.material.opacity = (1 - k) * (r.kind === 'sphere' ? 0.9 : 0.8);
       if (r.life <= 0) { r.m.visible = false; r.s.busy = false; return false; }

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { CHARACTERS, CHARACTER_IDS, MODES, MAX_PLAYERS, WEAPONS } from '/shared/constants.js';
 import { Game } from './game/game.js';
-import { buildCharacter, animateCharacter, setHeldWeapon } from './game/models.js';
+import { buildCharacter, animateCharacter, setHeldWeapon, disposeObject } from './game/models.js';
+import { COSMETICS, COSMETIC_SLOTS, sanitizeCosmetics, randomCosmetics } from '/shared/cosmetics.js';
 import { store, save } from './storage.js';
-import { sfx } from './audio.js';
+import { sfx, announcer } from './audio.js';
 import { esc, hex } from './game/hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,7 @@ addEventListener('keydown', unlockAudio);
 // ---------------- menu ----------------
 $('name-input').value = store.name;
 $('name-input').addEventListener('change', (e) => { store.name = e.target.value.trim().slice(0, 16) || store.name; e.target.value = store.name; save(); });
-function profile() { store.name = ($('name-input').value.trim() || store.name).slice(0, 16); save(); return { name: store.name, character: store.character }; }
+function profile() { store.name = ($('name-input').value.trim() || store.name).slice(0, 16); save(); return { name: store.name, character: store.character, cos: myCos() }; }
 function joined(r) {
   if (r.error) { $('menu-status').textContent = r.error; toast(r.error); return; }
   me.id = r.id;
@@ -85,7 +86,8 @@ function openSettings() {
   const s = store.settings;
   for (const [id, key, fmt] of opts) { $(id).value = s[key]; $(id + '-v').textContent = fmt(+s[key]); }
   $('opt-quality').value = s.quality;
-  $('opt-invert').checked = s.invert; $('opt-voice').checked = s.voice; $('opt-fps').checked = s.showFps; $('opt-toggleads').checked = s.toggleAds;
+  $('opt-voicegender').value = s.voiceGender;
+  $('opt-invert').checked = s.invert; $('opt-voice').checked = s.voice; $('opt-fps').checked = s.showFps; $('opt-toggleads').checked = s.toggleAds; $('opt-togglecrouch').checked = s.toggleCrouch; $('opt-fullscreen').checked = s.fullscreen;
   overlay('modal-settings', true);
 }
 for (const [id, key, fmt] of opts) {
@@ -94,7 +96,8 @@ for (const [id, key, fmt] of opts) {
     if (key === 'volume') sfx.setVolume(+e.target.value);
   });
 }
-for (const [id, key] of [['opt-invert', 'invert'], ['opt-voice', 'voice'], ['opt-fps', 'showFps'], ['opt-toggleads', 'toggleAds']]) $(id).addEventListener('change', (e) => { store.settings[key] = e.target.checked; save(); });
+for (const [id, key] of [['opt-invert', 'invert'], ['opt-voice', 'voice'], ['opt-fps', 'showFps'], ['opt-toggleads', 'toggleAds'], ['opt-togglecrouch', 'toggleCrouch'], ['opt-fullscreen', 'fullscreen']]) $(id).addEventListener('change', (e) => { store.settings[key] = e.target.checked; save(); });
+$('opt-voicegender').addEventListener('change', (e) => { store.settings.voiceGender = e.target.value; save(); announcer.voice = announcer.pickVoice(); announcer.event('first_blood'); });
 $('opt-quality').addEventListener('change', (e) => {
   store.settings.quality = e.target.value; save();
   if (!inMatch) location.reload();
@@ -102,6 +105,7 @@ $('opt-quality').addEventListener('change', (e) => {
 });
 
 // ---------------- lobby ----------------
+const myCos = (id = store.character) => sanitizeCosmetics(store.cosmetics[id]);
 function buildCharGrid() {
   $('char-grid').innerHTML = CHARACTER_IDS.map((id) => {
     const c = CHARACTERS[id];
@@ -109,13 +113,16 @@ function buildCharGrid() {
   }).join('');
   $('char-grid').querySelectorAll('.char-card').forEach((el) => (el.onclick = () => pickChar(el.dataset.id)));
   renderCharInfo();
+  renderCustomizer();
 }
 function pickChar(id) {
   store.character = id; save();
   socket.emit('char', id);
+  socket.emit('cos', myCos(id));
   $('char-grid').querySelectorAll('.char-card').forEach((el) => el.classList.toggle('sel', el.dataset.id === id));
   renderCharInfo();
-  preview.set(id);
+  renderCustomizer();
+  preview.set(id, myCos(id));
   sfx.play('switch');
 }
 function renderCharInfo() {
@@ -123,9 +130,33 @@ function renderCharInfo() {
   const pips = (n) => `<div class="pips">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
   $('char-info').style.setProperty('--c', hex(c.color));
   $('char-info').innerHTML = `<h3>${c.name}</h3><div class="role">${c.role} · ${c.hp} HP</div>
-    <div class="stat">Health${pips(c.stats.health)}</div><div class="stat">Speed${pips(c.stats.speed)}</div><div class="stat">Mobility${pips(c.stats.mobility)}</div>
+    <div class="stat">Health${pips(c.stats.health)}</div><div class="stat">Speed${pips(c.stats.speed)}</div><div class="stat">Mobility${pips(c.stats.mobility)}</div><div class="stat">Power${pips(c.stats.power)}</div>
     <div class="ability-box"><b>[E] ${c.ability.name}</b> · ${c.ability.cd}s cooldown<br>${c.ability.desc}</div>
     <div class="passive">Passive: ${c.passive}</div>`;
+}
+// Cosmetics are saved per operative, so each one can have its own funny look.
+function renderCustomizer() {
+  const ch = CHARACTERS[store.character];
+  const cos = myCos();
+  $('customizer').style.setProperty('--c', hex(ch.accent));
+  $('customizer').innerHTML = `<h4>Customize ${ch.name}<button class="cz-rand" id="cz-rand">🎲 Randomize</button></h4>` + COSMETIC_SLOTS.map((s) => {
+    const item = COSMETICS[s.id].find((x) => x.id === cos[s.id]);
+    return `<div class="cz-row"><span>${s.name}</span><button data-slot="${s.id}" data-dir="-1">‹</button><b>${esc(item.name)}</b><button data-slot="${s.id}" data-dir="1">›</button></div>`;
+  }).join('');
+  $('customizer').querySelectorAll('.cz-row button').forEach((b) => (b.onclick = () => {
+    const list = COSMETICS[b.dataset.slot];
+    const i = list.findIndex((x) => x.id === cos[b.dataset.slot]);
+    cos[b.dataset.slot] = list[(i + +b.dataset.dir + list.length) % list.length].id;
+    setCos(cos);
+  }));
+  $('cz-rand').onclick = () => setCos(randomCosmetics());
+}
+function setCos(cos) {
+  store.cosmetics[store.character] = sanitizeCosmetics(cos); save();
+  socket.emit('cos', myCos());
+  renderCustomizer();
+  preview.set(store.character, myCos());
+  sfx.play('switch');
 }
 
 // 3D preview of the selected operative
@@ -135,22 +166,23 @@ const preview = (() => {
   r.setPixelRatio(Math.min(devicePixelRatio, 2));
   r.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-  cam.position.set(0, 1.25, 4.6); cam.lookAt(0, 0.95, 0);
+  const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+  cam.position.set(0, 1.35, 5.0); cam.lookAt(0, 1.05, 0);
   scene.add(new THREE.HemisphereLight(0xc8d8ff, 0x302840, 1.8));
   const key = new THREE.DirectionalLight(0xffe0c0, 2.5); key.position.set(2, 3, 3); scene.add(key);
   const rim = new THREE.DirectionalLight(0x7df9ff, 2.5); rim.position.set(-3, 2, -3); scene.add(rim);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), new THREE.MeshBasicMaterial({ color: 0x7df9ff, transparent: true, opacity: 0.12 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  let model = null, id = null;
+  let model = null;
   const weapons = ['rifle', 'shotgun', 'sniper', 'smg', 'rocket', 'minigun'];
   return {
-    set(cid) {
-      if (model) scene.remove(model.root);
-      model = buildCharacter(cid);
+    set(cid, cos) {
+      const rot = model ? model.root.rotation.y : 0.6;
+      if (model) { scene.remove(model.root); disposeObject(model.root); }
+      model = buildCharacter(cid, { cosmetics: cos });
       setHeldWeapon(model, weapons[CHARACTER_IDS.indexOf(cid) % weapons.length]);
+      model.root.rotation.y = rot;
       scene.add(model.root);
-      id = cid;
       floor.material.color.set(CHARACTERS[cid].color);
     },
     render(dt) {
@@ -269,8 +301,10 @@ socket.on('match:start', (init) => {
     sfx.init();
   }
 });
-$('click-to-play').addEventListener('click', () => { game.input.lock(); });
-$('scene').addEventListener('click', () => { if (inMatch && !game.input.locked && !$('pause').classList.contains('active')) game.input.lock(); });
+// Pointer lock first (keeps the click's user activation), then fullscreen + Keyboard Lock.
+function deploy() { game.input.lock(); if (store.settings.fullscreen) game.input.enterFullscreen(); }
+$('click-to-play').addEventListener('click', deploy);
+$('scene').addEventListener('click', () => { if (inMatch && !game.input.locked && !$('pause').classList.contains('active')) deploy(); });
 
 socket.on('round:end', (r) => {
   const myTeam = game.myTeam();
@@ -283,8 +317,7 @@ socket.on('round:end', (r) => {
     <div class="end-table">${table(rows, teams)}</div>
     <div class="end-foot">${r.final ? 'Final results incoming…' : 'Next round starting shortly'}</div></div>`;
   overlay('round-end', true);
-  sfx.play(won ? 'power' : 'uplink');
-  sfx.say(won ? 'round won' : 'round lost');
+  announcer.event(won ? 'round_won' : 'round_lost');
   game.input.unlock();
 });
 
@@ -312,8 +345,7 @@ socket.on('match:end', (m) => {
     <div class="end-table">${table(m.rows.map((r) => ({ ...r, s: r.ts, k: r.tk, d: r.td })), teams)}</div>
     <div class="end-foot">Returning to lobby…</div></div>`;
   overlay('match-end', true);
-  sfx.say(won ? 'victory' : 'defeat');
-  sfx.play(won ? 'power' : 'hurt');
+  announcer.event(won ? 'victory' : 'defeat');
   // career stats (local storage)
   if (myRow) {
     const s = store.stats;
@@ -349,7 +381,7 @@ function renderPauseChars() {
   $('pause-chars').innerHTML = CHARACTER_IDS.map((id) => `<button class="btn ghost ${store.character === id ? 'sel' : ''}" data-id="${id}" style="--c:${hex(CHARACTERS[id].color)}">${CHARACTERS[id].name}</button>`).join('');
   $('pause-chars').querySelectorAll('button').forEach((b) => (b.onclick = () => { pickChar(b.dataset.id); renderPauseChars(); toast(`${CHARACTERS[b.dataset.id].name} selected - applies on your next respawn`); }));
 }
-$('btn-resume').onclick = () => { overlay('pause', false); game.input.lock(); };
+$('btn-resume').onclick = () => { overlay('pause', false); deploy(); };
 $('btn-pause-settings').onclick = () => openSettings();
 $('btn-quit').onclick = () => {
   overlay('pause', false);
@@ -383,11 +415,30 @@ socket.on('disconnect', () => {
 // ---------------- boot ----------------
 function boot() {
   game = new Game($('scene'), socket);
-  if (location.hostname === 'localhost') window.__game = game; // dev/testing convenience
+  if (location.hostname === 'localhost') {
+    // dev/testing conveniences (only on localhost)
+    window.__game = game;
+    window.dev = (cmd) => socket.emit('chat', { text: '/dev ' + cmd });
+    window.devStart = async (bots = 5) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (!inMatch) {
+        if (screen !== 'lobby') { $('btn-create').click(); await wait(300); $('btn-create-go').click(); await wait(800); }
+        socket.emit('settings', { botCount: bots, fillBots: bots > 0 }); await wait(300);
+        if (!lobby.players.find((p) => p.id === me.id)?.ready) $('btn-ready').click();
+        for (let i = 0; i < 80 && !inMatch; i++) await wait(100);
+        await wait(300);
+      }
+      game.input.locked = true;
+      $('click-to-play').classList.remove('on');
+      ['freeze 1', 'live', 'hp 9999', 'time 900'].forEach(window.dev);
+      await wait(400);
+      return game.mode;
+    };
+  }
   game.input.onLockChange = onLockChange;
   game.input.onLockError = (e) => toast(e?.name === 'SecurityError' || e?.name === 'WrongDocumentError' ? 'Mouse lock is blocked here - open the game in a regular browser tab' : 'Click again to capture the mouse');
   buildCharGrid();
-  preview.set(store.character);
+  preview.set(store.character, myCos());
   let last = performance.now();
   const loop = () => { const t = performance.now(); preview.render((t - last) / 1000); last = t; requestAnimationFrame(loop); };
   loop();

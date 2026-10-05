@@ -18,12 +18,21 @@ export class Input {
     this.locked = false;
     this.enabled = true;
     this.canvas = canvas;
+    this.active = false; // true while a match is on screen
     addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      if (this.locked && ['Tab', 'Space', 'Quote', 'Slash', 'F1'].includes(e.code)) e.preventDefault();
-    });
+      if (!this.active) return;
+      // Esc opens the pause menu (with Keyboard Lock the browser no longer releases the mouse by itself)
+      if (e.code === 'Escape' && this.locked) { e.preventDefault(); this.unlock(); return; }
+      if (!this.locked) return;
+      // Stop browser shortcuts / dialogs from interrupting play (save, print, find, history, bookmarks, help, refresh, devtools menus...)
+      const fkey = /^F([1-9]|1[01])$/.test(e.code);
+      if (e.ctrlKey || e.metaKey || e.altKey || fkey || ['Tab', 'Space', 'Quote', 'Slash', 'Backspace', 'ContextMenu', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.code)) e.preventDefault();
+    }, { capture: true });
+    // Alt-key menus on Windows fire on keyup
+    addEventListener('keyup', (e) => { if (this.active && this.locked && (e.code === 'AltLeft' || e.code === 'AltRight' || e.code === 'F10')) e.preventDefault(); }, { capture: true });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); });
     addEventListener('blur', () => { this.keys.clear(); this.mouse.l = this.mouse.r = false; });
     addEventListener('mousedown', (e) => {
@@ -50,6 +59,19 @@ export class Input {
     } catch { plain(); }
   }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  // Fullscreen + Keyboard Lock (Chromium) lets the game capture Ctrl/Ctrl+W/F-keys instead of the browser.
+  async enterFullscreen() {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (navigator.keyboard?.lock) await navigator.keyboard.lock();
+      this.keyboardLocked = !!navigator.keyboard?.lock;
+    } catch { this.keyboardLocked = false; }
+  }
+  exitFullscreen() {
+    try { navigator.keyboard?.unlock?.(); } catch { /* ignore */ }
+    this.keyboardLocked = false;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
   down(code) { return this.keys.has(code); }
   hit(code) { return this.pressed.has(code); }
   endFrame() { this.pressed.clear(); this.mouse.lPressed = this.mouse.rPressed = false; this.mouse.dx = this.mouse.dy = 0; this.mouse.wheel = 0; }
@@ -142,7 +164,7 @@ export class LocalPlayer {
   get def() { return WEAPONS[this.cur]; }
   speedMul(clock) {
     const ch = CHARACTERS[this.character];
-    return ch.speed * (this.def.moveMul || 1) * (this.fx.haste > clock ? 1.35 : 1);
+    return ch.speed * (this.def.moveMul || 1) * (this.fx.haste > clock ? 1.35 : 1) * (this.fx.cloak > clock ? 1.15 : 1);
   }
 
   switchTo(id, silent = false) {
@@ -198,8 +220,16 @@ export class LocalPlayer {
     const k = (c) => (act && input.down(c) ? 1 : 0);
     const inp = {
       f: k('KeyW') - k('KeyS'), s: k('KeyD') - k('KeyA'), jump: !!k('Space'), sprint: !!(k('ShiftLeft') || k('ShiftRight')),
-      crouch: !!k('KeyC'), yaw: this.yaw, ads: false,
+      crouch: false, yaw: this.yaw, ads: false,
     };
+    // crouch: hold (default) or toggle; C or Ctrl
+    const crouchKey = k('KeyC') || k('ControlLeft') || k('ControlRight');
+    if (s.toggleCrouch) {
+      if (act && (input.hit('KeyC') || input.hit('ControlLeft') || input.hit('ControlRight'))) this.crouchToggle = !this.crouchToggle;
+      if (k('Space')) this.crouchToggle = false; // jumping stands you up (sprint+crouch still slides)
+      inp.crouch = act && this.crouchToggle;
+    }
+    else { this.crouchToggle = false; inp.crouch = !!crouchKey; }
     // ADS
     if (act) {
       if (s.toggleAds) { if (input.mouse.rPressed) this.adsToggle = !this.adsToggle; this.ads = this.adsToggle; }
@@ -236,8 +266,7 @@ export class LocalPlayer {
       const stride = this.body.sprinting ? 2.6 : 2.0;
       if (this.stepDist > stride) {
         this.stepDist = 0;
-        if (this.character !== 'phantom') sfx.play(this.body.groundMat === null && game.onIceAt(this.body.x, this.body.z) ? 'stepIce' : 'step', null, 0.5);
-        else sfx.play('step', null, 0.15);
+        if (!this.body.crouch) sfx.play(game.stepSound(this.body.x, this.body.y, this.body.z), null, this.character === 'phantom' ? 0.12 : 0.32);
       }
     }
     this.recoil *= Math.max(0, 1 - dt * 9);
@@ -358,6 +387,7 @@ export class LocalPlayer {
     const msg = { w: def.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] };
     if (def.type === 'projectile') {
       game.net.emit('f', msg);
+      game.spawnLocalRocket(o, dir);
     } else {
       const spread = this.currentSpread(def);
       const hits = new Map();

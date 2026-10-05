@@ -6,18 +6,19 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { World, raycastWorld, rayHitPlayer } from '/shared/physics.js';
 import { CHARACTERS, WEAPONS, MODES, PICKUPS, TEAM_COLORS, RULES, SCORE } from '/shared/constants.js';
-import { UPLINKS, MAP_NAME, onIce, PICKUP_SPOTS } from '/shared/map.js';
+import { UPLINKS, MAP_NAME, onIce, PICKUP_SPOTS, terrainHeight } from '/shared/map.js';
 import { WorldView } from './worldview.js';
 import { Effects } from './effects.js';
 import { Hud, esc, hex } from './hud.js';
 import { LocalPlayer, Input } from './player.js';
 import { buildCharacter, animateCharacter, setHeldWeapon, disposeObject } from './models.js';
-import { sfx } from '../audio.js';
+import { sfx, announcer } from '../audio.js';
 import { store } from '../storage.js';
 
 const WEAPON_IDS = Object.keys(WEAPONS);
 const INTERP = 0.1;
 const BIG_MEDALS = new Set(['FIRST BLOOD', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'KILLING SPREE', 'UNSTOPPABLE', 'GODLIKE', 'LEGENDARY', 'SHUTDOWN']);
+const MEDAL_VOICE = { 'FIRST BLOOD': 'first_blood', 'DOUBLE KILL': 'double', 'TRIPLE KILL': 'triple', 'QUAD KILL': 'quad', RAMPAGE: 'rampage', 'KILLING SPREE': 'spree', UNSTOPPABLE: 'unstoppable', GODLIKE: 'godlike', LEGENDARY: 'legendary', SHUTDOWN: 'shutdown', REVENGE: 'revenge', HEADSHOT: 'headshot' };
 
 class Remote {
   constructor(game, info) {
@@ -37,7 +38,8 @@ class Remote {
   build() {
     if (this.model) this.dispose();
     const teamVisor = this.info.team ? TEAM_COLORS[this.info.team] : undefined;
-    this.model = buildCharacter(this.info.character, { visor: teamVisor });
+    this.model = buildCharacter(this.info.character, { visor: teamVisor, cosmetics: this.info.cos });
+    this.cosKey = JSON.stringify(this.info.cos || null);
     this.model.root.visible = false;
     this.game.scene.add(this.model.root);
     this.char = this.info.character;
@@ -67,7 +69,7 @@ class Remote {
     this.cloakApplied = -1;
   }
   setInfo(info) {
-    const rebuild = info.character !== this.char || info.team !== this.team;
+    const rebuild = info.character !== this.char || info.team !== this.team || JSON.stringify(info.cos || null) !== this.cosKey;
     this.info = info;
     if (rebuild) { this.build(); this.plateKey = ''; }
   }
@@ -125,11 +127,15 @@ class Remote {
     if (s) {
       const st = this.state;
       const vx = (s.x - st.x) / Math.max(dt, 1e-3), vz = (s.z - st.z) / Math.max(dt, 1e-3);
-      if (this.alive && st.y > -50 && s.fl & 4) {
+      if (this.alive && st.y > -50 && (s.fl & 4) && !(s.fl & 8)) {
         this.stepDist += Math.hypot(s.x - st.x, s.z - st.z);
-        if (this.stepDist > 2.3) {
+        const sprint = !!(s.fl & 2048), crouch = !!(s.fl & 2);
+        if (this.stepDist > (sprint ? 2.8 : 2.2)) {
           this.stepDist = 0;
-          if (Math.hypot(s.x - g.camera.position.x, s.z - g.camera.position.z) < 35) sfx.play('step', [s.x, s.y, s.z], this.info.character === 'phantom' ? 0.15 : 0.5);
+          // crouch-walking is silent; Phantom's steps are almost inaudible
+          let vol = crouch ? 0 : sprint ? 1 : 0.7;
+          if (this.info.character === 'phantom') vol *= 0.12;
+          if (vol > 0 && Math.hypot(s.x - g.camera.position.x, s.z - g.camera.position.z) < 45) sfx.play(g.stepSound(s.x, s.y, s.z), [s.x, s.y + 0.1, s.z], vol);
         }
       }
       st.vx = vx; st.vz = vz;
@@ -175,6 +181,8 @@ class Remote {
     this.plate.visible = this.alive && (teammate || g.mode === 'menu') && !cloaked;
     if (this.plate.visible) this.drawPlate(teammate);
     if (st.fl & 64 && this.alive && Math.random() < dt * 20) g.effects.trail(new THREE.Vector3(st.x, st.y + 0.3, st.z), 0xffe14d, 0.25, 0.4);
+    if (this.alive && this.trailUntil > performance.now() / 1000 && !(st.fl & 4)) { for (let i = 0; i < 2; i++) g.effects.trail(new THREE.Vector3(st.x + (Math.random() - 0.5) * 0.3, st.y + 0.5, st.z + (Math.random() - 0.5) * 0.3), i ? 0xffd23d : 0xff5a1f, 0.45, 0.5); }
+    if (this.alive && (st.fl & 16) && Math.random() < dt * 6) g.effects.trail(new THREE.Vector3(st.x + (Math.random() - 0.5) * 0.6, st.y + Math.random() * 1.8, st.z + (Math.random() - 0.5) * 0.6), 0xd7b8ff, 0.12, 0.6);
   }
   muzzleWorld() {
     const v = new THREE.Vector3();
@@ -250,7 +258,7 @@ export class Game {
     const main = new RenderPass(this.scene, this.camera);
     const vm = new RenderPass(this.vmScene, this.vmCamera);
     vm.clear = false; vm.clearDepth = true;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.35, 0.86);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.38, 1.25) // threshold above sunlit surfaces: only emissives glow;
     c.addPass(main); c.addPass(vm); c.addPass(this.bloom); c.addPass(new OutputPass());
     this.composer = c;
   }
@@ -276,6 +284,11 @@ export class Game {
     return p.id === this.meId ? '#7df9ff' : '#ffffff';
   }
   onIceAt(x, z) { return onIce(x, z); }
+  stepSound(x, y, z) {
+    const terrain = terrainHeight(x, z);
+    if (y > terrain + 0.25) return 'stepMetal';
+    return onIce(x, z) ? 'stepIce' : 'step';
+  }
   flash(color) {
     const f = this.hud.el['hurt-flash'];
     f.style.background = `radial-gradient(ellipse at center, transparent 30%, ${color}88 100%)`;
@@ -328,6 +341,7 @@ export class Game {
     const me = this.roster.get(meId);
     if (me) { this.local.character = me.character; this.hud.setCharacter(me.character); }
     document.getElementById('hud').classList.add('active');
+    this.input.active = true;
     this.lastCount = -1;
   }
 
@@ -344,6 +358,8 @@ export class Game {
     this.hud.death(false);
     this.hud.closeChat();
     this.input.unlock();
+    this.input.active = false;
+    this.input.exitFullscreen();
     document.getElementById('hud').classList.remove('active');
   }
 
@@ -397,15 +413,21 @@ export class Game {
       const list = m.all && m.all.length ? m.all : [m.n];
       list.forEach((name, i) => setTimeout(() => {
         this.hud.medal(name, i === 0 ? m.p : 0, !BIG_MEDALS.has(name) && name !== 'HEADSHOT');
-        if (BIG_MEDALS.has(name)) sfx.say(name.toLowerCase());
+        if (MEDAL_VOICE[name] && (name !== 'HEADSHOT' || Math.random() < 0.35)) announcer.event(MEDAL_VOICE[name]);
         sfx.play('medal');
       }, i * 250));
       if (m.v) this.hud.medal(`ELIMINATED ${m.v}`, 0, true);
     });
     n.on('ann', (a) => {
       this.hud.announce(a.text);
-      if (a.kind === 'uplink') { sfx.play('uplink'); }
-      if (a.kind && a.kind.startsWith('spawn:')) sfx.play('power');
+      if (a.kind === 'uplink') { sfx.play('uplink'); const z = this.uplink && UPLINKS[this.uplink.i]; announcer.event('uplink_moved', { zone: (a.text.split(' to ')[1] || z?.name || '') }); }
+      if (a.kind && a.kind.startsWith('spawn:')) { const t = a.kind.slice(6); announcer.event(t === 'quad' ? 'spawn_quad' : t === 'w_minigun' ? 'spawn_minigun' : t === 'mega' ? 'spawn_mega' : 'x'); if (t !== 'quad' && t !== 'w_minigun' && t !== 'mega') sfx.play('power'); }
+      if (a.kind === 'grab' && a.id != null) {
+        const item = { quad: 'Overcharge', w_minigun: 'Hellstorm', mega: 'Mega Health', haste: 'Haste' }[a.type] || 'power-up';
+        if (a.id === this.meId) announcer.event({ quad: 'got_quad', w_minigun: 'got_minigun', mega: 'got_mega' }[a.type] || 'x');
+        else { const p = this.roster.get(a.id); if (p && !(this.isTeams() && p.team === this.myTeam())) announcer.event('enemy_power', { name: p.name, item }); }
+      }
+      if (a.kind === 'uplinkcap' && this.uplink && (this.isTeams() ? this.uplink.o === this.myTeam() : this.uplink.o === this.meId)) announcer.event('uplink_yours');
     });
     n.on('boom', (b) => {
       this.effects.explosion(b.x, b.y, b.z, b.r, b.k);
@@ -437,13 +459,28 @@ export class Game {
     n.on('gthrow', (g) => { if (g.id !== this.meId) { const r = this.players.get(g.id); if (r) sfx.play('grenadeThrow', [r.state.x, r.state.y + 1, r.state.z]); } });
     n.on('gb', (g) => sfx.play('bounce', [g.x, g.y, g.z], 0.8));
     n.on('rl', (r) => { if (r.id !== this.meId) { const p = this.players.get(r.id); if (p) sfx.play('reload', [p.state.x, p.state.y + 1, p.state.z], 0.6); } });
-    n.on('scanned', (s) => { this.hud.announce(`⚠ Revealed by ${s.by}'s sonar`); sfx.play('scan', null, 0.5); });
-    n.on('scores', (s) => { this.rows = s.rows; this.teamRoundWins = s.teamRoundWins; this.streaks = new Map(s.rows.map((r) => [r.id, r.st])); });
+    n.on('scanned', (s) => { this.hud.announce(`⚠ Revealed by ${s.by}'s sonar`); sfx.play('scan', null, 0.5); announcer.event('spotted'); });
+    n.on('scores', (s) => {
+      this.rows = s.rows; this.teamRoundWins = s.teamRoundWins; this.streaks = new Map(s.rows.map((r) => [r.id, r.st]));
+      // FFA lead changes involving me
+      if (!this.isTeams() && this.mode === 'match') {
+        const top = [...s.rows].sort((a, b) => b.s - a.s);
+        const leader = top[0] && top[0].s > 0 && (!top[1] || top[0].s > top[1].s) ? top[0].id : null;
+        if (leader !== this.leader) {
+          if (leader === this.meId) announcer.event('lead_taken');
+          else if (this.leader === this.meId) announcer.event('lead_lost');
+          this.leader = leader;
+        }
+      }
+    });
     n.on('round:start', (r) => {
       this.round = r.round; this.rounds = r.rounds; this.liveAt = r.liveAt; this.endsAt = r.endsAt;
       this.lastCount = -1;
       this.hud.centerMsg(`ROUND ${r.round}`, r.round === r.rounds ? 'FINAL ROUND' : `BEST OF ${r.rounds}`, 2.2);
-      sfx.say(r.round === r.rounds && r.rounds > 1 ? 'final round' : `round ${r.round}`);
+      const need = Math.ceil(r.rounds / 2);
+      const matchPoint = r.rounds > 1 && (this.isTeams() ? Math.max(this.teamRoundWins?.red || 0, this.teamRoundWins?.blue || 0) === need - 1 : (this.rows || []).some((x) => x.rw === need - 1));
+      announcer.event(r.round === r.rounds && r.rounds > 1 ? 'final_round' : matchPoint ? 'match_point' : 'round', { n: r.round });
+      this.leader = null; this.lastTen = false;
     });
     n.on('left', (l) => { const r = this.players.get(l.id); if (r) { r.dispose(); this.players.delete(l.id); } this.roster.delete(l.id); });
   }
@@ -471,8 +508,9 @@ export class Game {
     }
     // projectiles
     const seen = new Set();
-    for (const [id, kind, x, y, z] of s.pr) {
+    for (const [id, kind, x, y, z, owner] of s.pr) {
       seen.add(id);
+      if (kind === 0 && owner === this.meId) continue; // my own rockets are drawn by local prediction
       let p = this.projectiles.get(id);
       if (!p) {
         p = { kind, mesh: this.makeProjectile(kind), t0: s.t, p0: new THREE.Vector3(x, y, z), t1: s.t, p1: new THREE.Vector3(x, y, z) };
@@ -498,6 +536,32 @@ export class Game {
     }
   }
 
+  // Predicted rocket for the local shooter: appears instantly, flies with the same speed as the server's, stops at walls.
+  spawnLocalRocket(o, d) {
+    const speed = WEAPONS.rocket.speed;
+    const mesh = this.makeProjectile(0);
+    const p = new THREE.Vector3(o.x + d.x * 0.6, o.y + d.y * 0.6 - 0.15, o.z + d.z * 0.6);
+    mesh.position.copy(p);
+    mesh.lookAt(p.clone().sub(d));
+    this.scene.add(mesh);
+    (this.localRockets ||= []).push({ mesh, p, d: d.clone(), speed, life: 6 });
+  }
+  updateLocalRockets(dt) {
+    if (!this.localRockets?.length) return;
+    this.localRockets = this.localRockets.filter((r) => {
+      r.life -= dt;
+      const step = r.speed * dt;
+      const hit = raycastWorld(this.phys, r.p.x, r.p.y, r.p.z, r.d.x, r.d.y, r.d.z, step, { includeInvisible: true });
+      let enemyHit = false;
+      for (const e of this.hittableEnemies()) if (rayHitPlayer(r.p.x, r.p.y, r.p.z, r.d.x, r.d.y, r.d.z, e.state, step, 0.15)) { enemyHit = true; break; }
+      if (hit || enemyHit || r.life <= 0) { this.scene.remove(r.mesh); return false; } // the server's 'boom' draws the explosion
+      r.p.addScaledVector(r.d, step);
+      r.mesh.position.copy(r.p);
+      this.effects.smoke(r.p, 0.35);
+      this.effects.trail(r.p, 0xffa040, 0.4, 0.25);
+      return true;
+    });
+  }
   makeProjectile(kind) {
     const R = (this.projRes ||= {
       rocketGeo: new THREE.CylinderGeometry(0.07, 0.07, 0.6, 8), rocketMat: new THREE.MeshStandardMaterial({ color: 0x9aa0b0, metalness: 0.7, roughness: 0.3 }),
@@ -565,15 +629,28 @@ export class Game {
     const info = this.roster.get(a.id);
     const ch = CHARACTERS[info?.character] || CHARACTERS.vanguard;
     switch (a.a) {
-      case 'fortify': this.effects.sphereWave(a.x, a.y + 1, a.z, 0x3d7bff, 1.6, 0.6); break;
-      case 'cloak': this.effects.burst(a.x, a.y + 1, a.z, 0xd7b8ff, 30, 3, 0.6, 0.12, 0); break;
-      case 'blink': if (!mine) this.effects.burst(a.x, a.y + 1, a.z, 0x3dffef, 30, 4, 0.5, 0.12, 0); break;
-      case 'leap': this.effects.burst(a.x, a.y + 0.2, a.z, 0xff7a2a, 40, 6); break;
+      case 'fortify': if (!mine) this.effects.sphereWave(a.x, a.y + 1, a.z, 0x3d7bff, 1.6, 0.6); break;
+      case 'cloak': if (!mine) this.effects.burst(a.x, a.y + 1, a.z, 0xd7b8ff, 30, 3, 0.6, 0.12, 0); break;
+      case 'blink': if (!mine) { this.effects.burst(a.x, a.y + 1, a.z, 0x3dffef, 30, 4, 0.5, 0.12, 0); this.effects.afterimage(a.x, a.y, a.z, 0x3dffef); } break;
+      case 'leap': this.effects.burst(a.x, a.y + 0.2, a.z, 0xff7a2a, 40, 6); this.effects.ring(a.x, a.y + 0.15, a.z, 0xff7a2a, 4, 0.5); { const r = this.players.get(a.id); if (r) r.trailUntil = performance.now() / 1000 + 1.6; } break;
       case 'heal': this.effects.ring(a.x, a.y + 0.2, a.z, 0x3dff8b, 10, 0.8); this.effects.column(a.x, a.y, a.z, 0x3dff8b, 40, 2); break;
-      case 'scan': this.effects.sphereWave(a.x, a.y + 1, a.z, 0x00c2ff, 60, 1.4); break;
+      case 'scan': if (!mine) this.effects.sphereWave(a.x, a.y + 1, a.z, 0x00c2ff, 60, 1.4); else this.effects.ring(a.x, a.y + 0.15, a.z, 0x00c2ff, 30, 1.2); break;
     }
     if (!mine) sfx.play(a.a === 'blink' ? 'blink' : a.a === 'leap' ? 'leap' : a.a === 'heal' ? 'heal' : a.a === 'scan' ? 'scan' : a.a === 'cloak' ? 'cloak' : 'fortify', pos, 0.8);
-    if (mine) this.hud.medal(ch.ability.name.toUpperCase(), 0, true);
+    if (mine) { this.hud.medal(ch.ability.name.toUpperCase(), 0, true); this.selfAbilityFx(a.a); }
+  }
+
+  // First-person feedback: an edge wash + one-shot flash/ring in the ability's colour, plus a small FOV kick for movement abilities.
+  selfAbilityFx(a) {
+    const col = { fortify: '61,123,255', cloak: '190,140,255', blink: '61,255,239', leap: '255,122,42', heal: '61,255,139', scan: '0,194,255' }[a] || '125,249,255';
+    const el = document.getElementById('ability-fx');
+    el.style.setProperty('--ac', col);
+    const flash = el.querySelector('.afx-flash'), ring = el.querySelector('.afx-ring');
+    flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+    if (a === 'scan' || a === 'heal' || a === 'fortify') { ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go'); }
+    if (a === 'blink') this.fovKick = 14;
+    if (a === 'leap') { this.fovKick = 9; this.effects.shake = Math.min(0.5, this.effects.shake + 0.25); }
+    if (a === 'heal') { const b = this.local.body; for (let i = 0; i < 3; i++) setTimeout(() => this.effects.column(b.x, b.y, b.z, 0x3dff8b, 14, 2), i * 120); }
   }
 
   // ---------------- frame ----------------
@@ -613,6 +690,7 @@ export class Game {
     // remotes
     const rt = clock - INTERP;
     for (const r of this.players.values()) r.update(dt, rt);
+    this.updateLocalRockets(dt);
     // projectiles (extrapolate)
     for (const p of this.projectiles.values()) {
       const span = Math.max(0.01, p.t1 - p.t0);
@@ -642,7 +720,7 @@ export class Game {
     } else if (this.lastCount > 0) {
       this.lastCount = 0;
       sfx.play('go'); this.hud.centerMsg('FIGHT', '', 0.9);
-      sfx.say('fight');
+      announcer.event('fight');
     }
     // chat / scoreboard keys
     const inp = this.input;
@@ -665,7 +743,8 @@ export class Game {
       cam.rotation.set(L.pitch + L.recoil + (Math.random() - 0.5) * shake * 0.03, L.yaw + L.recoilYaw + (Math.random() - 0.5) * shake * 0.03, L.body.slideT > 0 ? 0.05 : 0);
       const zoom = 1 + (def.zoom - 1) * L.adsT;
       const sprintFov = L.body.sprinting ? 6 : 0;
-      const fov = (s.fov + sprintFov) / zoom;
+      this.fovKick = Math.max(0, (this.fovKick || 0) - dt * 30);
+      const fov = (s.fov + sprintFov + this.fovKick) / zoom;
       if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 16); cam.updateProjectionMatrix(); }
       const scoped = L.updateViewmodel(dt, clock);
       this.hud.el.scope.classList.toggle('on', scoped);
@@ -698,9 +777,19 @@ export class Game {
     hud.set('vig', document.getElementById('vignette').style, 'background', low ? 'radial-gradient(ellipse at center, transparent 40%, rgba(170,0,25,0.6) 100%)' : '');
     if (low) { this.beatT = (this.beatT || 0) - dt; if (this.beatT <= 0) { this.beatT = 0.85; sfx.play('heartbeat'); } }
     hud.effects(L.fx, clock);
+    const activeAb = ['cloak', 'fortify', 'scan', 'phase'].find((k) => L.fx[k] > clock);
+    const abEl = document.getElementById('ability-fx');
+    const abCls = activeAb ? 'on ' + activeAb : '';
+    if (this.abCls !== abCls) {
+      this.abCls = abCls; abEl.className = abCls;
+      if (activeAb) abEl.style.setProperty('--ac', { fortify: '61,123,255', cloak: '190,140,255', scan: '0,194,255', phase: '61,255,239' }[activeAb]);
+    }
     hud.ability(L.abReady, clock, CHARACTERS[L.character].ability.cd);
     hud.weapon(L.cur, L.inv, !!L.reloading);
     hud.timer(freeze ? this.liveAt - clock : this.endsAt - clock, this.round, this.rounds, freeze);
+    const left = this.endsAt - clock;
+    if (!freeze && left < 10.5 && left > 9 && !this.lastTen) { this.lastTen = true; announcer.event('last_ten'); }
+    if (!freeze && left < 5.5 && left > 0 && Math.ceil(left) !== this.lastTick) { this.lastTick = Math.ceil(left); sfx.play('tick'); }
     const teams = this.isTeams();
     hud.scoreStrip(this.rows, this.meId, teams, this.teamScores, this.settings?.scoreLimit ?? 2500);
     // crosshair & target name
@@ -760,7 +849,7 @@ export class Game {
       others.push({ x: r.state.x, z: r.state.z, color: mate ? '#3dff8b' : wanted ? '#ffd23d' : '#ff4757', ping: !mate && shotAgo < 1 ? shotAgo : 0 });
     }
     const bigs = [];
-    for (const p of this.world.pickups) if (p.active && p.big) bigs.push({ x: p.spot.x, z: p.spot.z, color: hex(p.def.color) });
+    for (const p of this.world.pickups) if (p.active && (p.big || p.def.weapon)) bigs.push({ x: p.spot.x, z: p.spot.z, color: hex(p.def.color), weapon: !!p.def.weapon && !p.big });
     this.mmT = (this.mmT || 0) + dt;
     if (this.mmT > 0.08) {
       this.mmT = 0;

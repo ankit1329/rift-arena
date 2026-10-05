@@ -57,46 +57,46 @@ export const TEAM_COLORS = { red: 0xff4757, blue: 0x3d8bff };
 
 export const CHARACTERS = {
   vanguard: {
-    id: 'vanguard', name: 'Vanguard', role: 'Juggernaut', hp: 150, speed: 0.9,
+    id: 'vanguard', name: 'Vanguard', role: 'Juggernaut', hp: 115, speed: 0.92,
     color: 0x3d7bff, accent: 0x9fd0ff, visor: 0x7df9ff, build: 'heavy',
-    ability: { id: 'fortify', name: 'Fortify', cd: 18, dur: 5, desc: 'Gain 50 armor and take 50% less damage for 5s.' },
-    passive: 'Heavy plating: +50% max health.',
-    stats: { health: 5, speed: 2, mobility: 2 },
+    ability: { id: 'fortify', name: 'Fortify', cd: 20, dur: 4, armor: 25, dr: 0.25, desc: 'Gain 25 armor and take 25% less damage for 4s.' },
+    passive: 'Heavy plating: +15% max health.',
+    stats: { health: 5, speed: 2, mobility: 2, power: 4 },
   },
   phantom: {
-    id: 'phantom', name: 'Phantom', role: 'Infiltrator', hp: 85, speed: 1.12,
+    id: 'phantom', name: 'Phantom', role: 'Infiltrator', hp: 95, speed: 1.1,
     color: 0x7b3dff, accent: 0xd7b8ff, visor: 0xff4df0, build: 'slim',
-    ability: { id: 'cloak', name: 'Cloak', cd: 16, dur: 6, desc: 'Turn nearly invisible for 6s. Firing reveals you.' },
-    passive: 'Silent steps: footsteps are much quieter.',
-    stats: { health: 1, speed: 5, mobility: 4 },
+    ability: { id: 'cloak', name: 'Cloak', cd: 14, dur: 6, desc: 'Turn nearly invisible and move 15% faster for 6s. Firing reveals you.' },
+    passive: 'Silent steps: your footsteps are almost inaudible to enemies.',
+    stats: { health: 2, speed: 5, mobility: 4, power: 3 },
   },
   volt: {
-    id: 'volt', name: 'Volt', role: 'Skirmisher', hp: 100, speed: 1.05,
+    id: 'volt', name: 'Volt', role: 'Skirmisher', hp: 105, speed: 1.06,
     color: 0xffd23d, accent: 0xfff3b0, visor: 0x3dffef, build: 'normal',
-    ability: { id: 'blink', name: 'Blink', cd: 6, dur: 0, desc: 'Teleport 10m in the direction you are moving.' },
+    ability: { id: 'blink', name: 'Blink', cd: 7, dur: 1.5, desc: 'Teleport 10m in your move direction; take 35% less damage for 1.5s after.' },
     passive: 'Static legs: faster sprint acceleration.',
-    stats: { health: 3, speed: 4, mobility: 5 },
+    stats: { health: 3, speed: 4, mobility: 5, power: 3 },
   },
   blaze: {
     id: 'blaze', name: 'Blaze', role: 'Assault', hp: 110, speed: 1.0,
     color: 0xff5a1f, accent: 0xffc29a, visor: 0xffe14d, build: 'normal',
-    ability: { id: 'leap', name: 'Rocket Leap', cd: 10, dur: 0, desc: 'Blast into the air. Landing creates a shockwave (45 dmg).' },
+    ability: { id: 'leap', name: 'Rocket Leap', cd: 8, dur: 0, slam: 55, desc: 'Blast into the air. Landing creates a shockwave (55 dmg).' },
     passive: 'Heatproof: lava deals half damage.',
-    stats: { health: 3, speed: 3, mobility: 5 },
+    stats: { health: 3, speed: 3, mobility: 5, power: 4 },
   },
   pulse: {
     id: 'pulse', name: 'Pulse', role: 'Medic', hp: 100, speed: 1.0,
     color: 0x22e08a, accent: 0xb8ffd9, visor: 0xffffff, build: 'normal',
-    ability: { id: 'heal', name: 'Bio Burst', cd: 14, dur: 0, desc: 'Heal 70 HP instantly. Nearby teammates heal 40.' },
+    ability: { id: 'heal', name: 'Bio Burst', cd: 14, dur: 0, heal: 55, desc: 'Heal 55 HP instantly. Nearby teammates heal 40.' },
     passive: 'Nanites: regenerate to full health (others only to 50%).',
-    stats: { health: 3, speed: 3, mobility: 3 },
+    stats: { health: 3, speed: 3, mobility: 3, power: 3 },
   },
   echo: {
-    id: 'echo', name: 'Echo', role: 'Recon', hp: 100, speed: 1.0,
+    id: 'echo', name: 'Echo', role: 'Recon', hp: 105, speed: 1.0,
     color: 0x00c2ff, accent: 0xa8ecff, visor: 0xff3d6e, build: 'slim',
-    ability: { id: 'scan', name: 'Sonar Pulse', cd: 16, dur: 7, desc: 'Reveal all enemies through walls for 7s.' },
+    ability: { id: 'scan', name: 'Sonar Pulse', cd: 14, dur: 7, desc: 'Reveal all enemies through walls for 7s.' },
     passive: 'Sharp eyes: +15% headshot damage.',
-    stats: { health: 3, speed: 3, mobility: 3 },
+    stats: { health: 3, speed: 3, mobility: 3, power: 4 },
   },
 };
 export const CHARACTER_IDS = Object.keys(CHARACTERS);
@@ -130,7 +130,7 @@ export const WEAPONS = {
     recoil: 0.08, zoom: 4.5, scope: true, pellets: 1, tracer: 0xff3d6e, rail: true, sound: 'sniper', moveMul: 0.95, power: true,
   },
   rocket: {
-    id: 'rocket', name: 'Havoc Launcher', slot: 3, type: 'projectile', dmg: 105, splash: 5.5, speed: 40, interval: 0.95, auto: false,
+    id: 'rocket', name: 'Havoc Launcher', slot: 3, type: 'projectile', dmg: 105, splash: 5.5, speed: 62, interval: 0.95, auto: false,
     mag: 4, reserve: 12, reload: 2.3, spread: 0, adsSpread: 0, range: 300, recoil: 0.07, zoom: 1.2,
     pellets: 1, sound: 'rocket', moveMul: 0.92, knock: 16, power: true,
   },
@@ -141,7 +141,7 @@ export const WEAPONS = {
   },
 };
 
-export const GRENADE = { dmg: 100, radius: 6.5, fuse: 2.2, speed: 22, knock: 12, max: 4, start: 2 };
+export const GRENADE = { dmg: 100, radius: 6.5, fuse: 2.0, speed: 28, knock: 12, max: 4, start: 2 };
 export const MELEE = { dmg: 55, range: 2.6, interval: 0.7, backstabMul: 2 };
 export const BARREL = { dmg: 90, radius: 6.5, hp: 30, respawn: 30, knock: 14 };
 export const LAVA = { dps: 40, bounce: 9.5 };

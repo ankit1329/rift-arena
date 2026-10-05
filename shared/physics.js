@@ -542,8 +542,9 @@ export function stepGrenade(world, g, dt) {
       const [nx, ny, nz] = hit.n;
       const vn = g.vx * nx + g.vy * ny + g.vz * nz;
       g.vx -= 2 * vn * nx; g.vy -= 2 * vn * ny; g.vz -= 2 * vn * nz;
-      g.vx *= 0.55; g.vy *= 0.45; g.vz *= 0.55;
-      if (ny > 0.6 && Math.abs(g.vy) < 1.5) { g.vy = 0; g.vx *= 0.8; g.vz *= 0.8; }
+      if (ny > 0.6) { g.vx *= 0.42; g.vz *= 0.42; g.vy *= 0.38; } // floors grip: settle within a few metres
+      else { g.vx *= 0.65; g.vy *= 0.6; g.vz *= 0.65; }          // walls stay lively for bank shots
+      if (ny > 0.6 && Math.abs(g.vy) < 1.5) { g.vy = 0; g.vx *= 0.6; g.vz *= 0.6; }
       remaining -= t;
       bounced = Math.abs(vn) > 2;
       break;
@@ -554,5 +555,8 @@ export function stepGrenade(world, g, dt) {
   }
   const floor = terrainHeight(g.x, g.z);
   if (g.y < floor + 0.12) { g.y = floor + 0.12; if (g.vy < 0) g.vy = -g.vy * 0.4; }
+  // rolling resistance while touching any surface below (terrain or solids)
+  const under = raycastWorld(world, g.x, g.y, g.z, 0, -1, 0, 0.35);
+  if (under || g.y < floor + 0.3) { const k = Math.max(0, 1 - 4.5 * dt); g.vx *= k; g.vz *= k; }
   return bounced;
 }

@@ -186,7 +186,7 @@ export class WorldView {
           col = mix(col, top, smoothstep(0.25, 0.85, h));
           col = mix(col, low, smoothstep(0.0, -0.25, h));
           float s = max(dot(d, sunDir), 0.0);
-          col += vec3(1.0,0.62,0.35) * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.5 + pow(s, 6.0) * 0.18);
+          col += vec3(1.0,0.62,0.35) * (pow(s, 900.0) * 2.5 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.15);
           vec3 sp = floor(d * 300.0);
           float st = step(0.9975, hash(sp)) * smoothstep(0.15, 0.6, h);
           col += vec3(st) * (0.6 + 0.4 * sin(t * 2.0 + hash(sp) * 30.0));
@@ -203,9 +203,9 @@ export class WorldView {
   }
 
   buildLights() {
-    const hemi = new THREE.HemisphereLight(0xa8bcff, 0x6a5040, 1.5);
+    const hemi = new THREE.HemisphereLight(0xa8bcff, 0x6a5040, 1.4);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffd8b8, 3.0);
+    const sun = new THREE.DirectionalLight(0xffd8b8, 2.6);
     sun.position.copy(this.sunDir).multiplyScalar(120);
     sun.target.position.set(0, 0, 0);
     const shadows = this.quality !== 'low';
@@ -241,7 +241,7 @@ export class WorldView {
     const colors = new Float32Array(pos.count * 3);
     const c = new THREE.Color();
     const sand = new THREE.Color(0xb59c74), grass = new THREE.Color(0x4f7a3a), grass2 = new THREE.Color(0x6a8a3e), plaza = new THREE.Color(0x8f8a86);
-    const basalt = new THREE.Color(0x2a1a16), ember = new THREE.Color(0x7a2a10), rock = new THREE.Color(0x6a5a52), snow = new THREE.Color(0xe8eef8), ice = new THREE.Color(0x6f9ab8);
+    const basalt = new THREE.Color(0x2a1a16), ember = new THREE.Color(0x7a2a10), rock = new THREE.Color(0x6a5a52), snow = new THREE.Color(0xc4ccd8), ice = new THREE.Color(0x6f9ab8);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       let h = terrainHeight(x, z);
@@ -291,7 +291,7 @@ export class WorldView {
       rock: () => M({ color: 0x6f645a, roughness: 0.95, flatShading: true }),
       trunk: () => M({ color: 0x5a3d26, roughness: 0.95 }),
       leaves: () => M({ color: 0x3f6a32, roughness: 0.9, flatShading: true }),
-      ice: () => M({ color: 0xa8e4ff, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.78, emissive: 0x0b3a55, emissiveIntensity: 0.6 }),
+      ice: () => M({ color: 0x8fcbe8, roughness: 0.35, metalness: 0, transparent: true, opacity: 0.8, emissive: 0x0b3a55, emissiveIntensity: 0.25 }),
       iceTower: () => M({ map: map(TEX.panel), color: 0x9fb6c8, roughness: 0.6 }),
       mover: () => M({ map: map(TEX.hazard), roughness: 0.6, metalness: 0.4, emissive: 0x332200 }),
     };
@@ -384,7 +384,7 @@ export class WorldView {
     }
     for (const [col, geos] of Object.entries(trims)) {
       const merged = mergeGeometries(geos.map((g) => (g.index ? g.toNonIndexed() : g)), false);
-      const m = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: new THREE.Color(+col).multiplyScalar(2.2) }));
+      const m = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ color: new THREE.Color(+col).multiplyScalar(3.2) }));
       this.root.add(m);
     }
   }
@@ -416,7 +416,7 @@ export class WorldView {
           float v = a*0.55 + b*0.45;
           vec3 col = mix(vec3(0.25,0.02,0.0), vec3(1.0,0.28,0.02), smoothstep(0.35,0.62,v));
           col = mix(col, vec3(1.0,0.82,0.35), smoothstep(0.62,0.78,v));
-          gl_FragColor = vec4(col * 2.2, 1.0);
+          gl_FragColor = vec4(col * 3.0, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -435,7 +435,7 @@ export class WorldView {
     for (let i = 0; i < p.count; i++) p.setY(i, terrainHeight(p.getX(i), p.getZ(i)) + 0.03);
     geo.computeVertexNormals();
     const tex = TEX.ice.clone(); tex.repeat.set(w / 14, d / 14); tex.needsUpdate = true;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xa8c8e0, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.88 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0x9ab8d0, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.88 });
     const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
     this.root.add(m);
@@ -450,11 +450,11 @@ export class WorldView {
       g.position.set(pad.x, pad.y + 0.02, pad.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(pad.r + 0.25, pad.r + 0.45, 0.18, 24), this.matFor('metalDark'));
       base.position.y = 0.06; base.receiveShadow = true; g.add(base);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(pad.r, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3dff8b).multiplyScalar(1.6) }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(pad.r, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3dff8b).multiplyScalar(1.3) }));
       disc.rotation.x = -Math.PI / 2; disc.position.y = 0.16; g.add(disc);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(pad.r + 0.15, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: 0xb8ffd9 }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.3; g.add(ring);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(pad.r * 0.8, pad.r, 3, 20, 1, true), new THREE.MeshBasicMaterial({ map: chev, color: 0x3dff8b, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(pad.r * 0.8, pad.r, 3, 20, 1, true), new THREE.MeshBasicMaterial({ map: chev, color: 0x3dff8b, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       beam.position.y = 1.6; g.add(beam);
       this.padRings.push({ ring, base: pad.y });
       this.root.add(g);
@@ -468,7 +468,7 @@ export class WorldView {
       g.position.set(t.x, t.y, t.z);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 0.25, 6), this.matFor('metalDark'));
       base.position.y = 0.1; g.add(base);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.3, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xb44dff).multiplyScalar(1.8) }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.3, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xb44dff).multiplyScalar(2.8) }));
       disc.rotation.x = -Math.PI / 2; disc.position.y = 0.24; g.add(disc);
       const arch = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.12, 8, 32, Math.PI), new THREE.MeshStandardMaterial({ color: 0x2a2440, emissive: 0xb44dff, emissiveIntensity: 1.8 }));
       arch.position.y = 0.2; arch.rotation.y = t.exitYaw; g.add(arch);
@@ -487,7 +487,7 @@ export class WorldView {
       const big = def.dur || s.type === 'mega' || s.type === 'w_minigun';
       const base = new THREE.Mesh(new THREE.CylinderGeometry(big ? 1.0 : 0.7, big ? 1.15 : 0.8, 0.12, 6), this.matFor('metalDark'));
       base.position.y = 0.06; base.receiveShadow = true; g.add(base);
-      const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(def.color).multiplyScalar(1.5) });
+      const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(def.color).multiplyScalar(2.4) });
       const ring = new THREE.Mesh(new THREE.RingGeometry(big ? 0.75 : 0.5, big ? 0.88 : 0.6, 6), ringMat);
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.13; g.add(ring);
       const timerRing = new THREE.Mesh(new THREE.RingGeometry(big ? 0.75 : 0.5, big ? 0.88 : 0.6, 32, 1, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
@@ -501,8 +501,14 @@ export class WorldView {
         glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glowDot, color: def.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
         glow.scale.setScalar(3); glow.position.y = 1.0; g.add(glow);
       }
+      // weapon spawns get a tall light beacon so they're easy to find from anywhere on the map
+      let beacon = null;
+      if (def.weapon) {
+        beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.35, 16, 10, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(def.color).multiplyScalar(1.4), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+        beacon.position.y = 8.2; g.add(beacon);
+      }
       this.root.add(g);
-      return { g, model, ring, ringMat, timerRing, glow, def, spot: s, active: true, respawnAt: 0, phase: i * 0.7, big };
+      return { g, model, ring, ringMat, timerRing, glow, beacon, def, spot: s, active: true, respawnAt: 0, phase: i * 0.7, big };
     });
     this.drops = new Map();
   }
@@ -513,8 +519,9 @@ export class WorldView {
     p.active = active; p.respawnAt = respawnAt;
     p.model.visible = active;
     if (p.glow) p.glow.visible = active;
+    if (p.beacon) p.beacon.visible = active;
     p.timerRing.visible = !active;
-    p.ringMat.color.set(p.def.color).multiplyScalar(active ? 1.5 : 0.25);
+    p.ringMat.color.set(p.def.color).multiplyScalar(active ? 2.4 : 0.25);
   }
 
   addDrop(d) {
@@ -580,7 +587,7 @@ export class WorldView {
     const u = UPLINKS[i];
     this.uplink.visible = true;
     this.uplink.position.set(u.x, u.y, u.z);
-    this.uplinkRingMat.color.set(color).multiplyScalar(1.6);
+    this.uplinkRingMat.color.set(color).multiplyScalar(2.6);
     this.uplinkDiscMat.color.set(color);
     this.uplinkBeamMat.color.set(color);
     this.uplinkWall.material.color.set(color);
@@ -602,20 +609,20 @@ export class WorldView {
     strip(geos.orange, 7, 2.6, 0.08, -18, 1.4, -62.95);
     strip(geos.orange, 6, 2.0, 0.08, 18, 1.1, -62.95);
     for (const [k, col] of [['cyan', 0x7df9ff], ['orange', 0xff7a2a], ['pink', 0xff3d8b]]) {
-      const m = new THREE.Mesh(mergeGeometries(geos[k]), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k === 'orange' ? 2.6 : 2.0) }));
+      const m = new THREE.Mesh(mergeGeometries(geos[k]), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k === 'orange' ? 3.4 : 3.0) }));
       this.root.add(m);
     }
     // holographic crown above the Citadel
     this.crown = new THREE.Group();
     this.crown.position.set(0, 17, 0);
-    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7df9ff).multiplyScalar(1.8), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7df9ff).multiplyScalar(2.8), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < 3; i++) {
       const r = new THREE.Mesh(new THREE.TorusGeometry(3.2 - i * 0.7, 0.05, 6, 48), ringMat);
       r.rotation.x = Math.PI / 2 + i * 0.35;
       r.userData.spin = 0.4 + i * 0.3;
       this.crown.add(r);
     }
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3d8b).multiplyScalar(2) }));
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3d8b).multiplyScalar(3) }));
     this.crown.add(core);
     this.crownCore = core;
     this.root.add(this.crown);

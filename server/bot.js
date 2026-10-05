@@ -8,9 +8,11 @@ let nav = null;
 export function getNav() { if (!nav) { nav = new NavGrid(); console.log(`[nav] ${nav.nodes.length} nodes built in ${nav.buildTime}ms`); } return nav; }
 
 const SKILL = {
-  easy:   { react: 0.7, turn: 4, err: 0.085, cone: 0.11, see: 50, strafe: 0.35, nade: 0.06, fov: 1.4 },
-  normal: { react: 0.4, turn: 7, err: 0.042, cone: 0.065, see: 70, strafe: 0.7, nade: 0.12, fov: 1.7 },
-  hard:   { react: 0.22, turn: 11, err: 0.02, cone: 0.04, see: 95, strafe: 1, nade: 0.2, fov: 2.0 },
+  // err = persistent aim wobble (rad), lag = how much target strafing throws off aim, spread = extra weapon spread,
+  // burst = [seconds firing, seconds pausing] (trigger discipline), head = chance to aim at the head
+  easy:   { react: 1.0, turn: 3, err: 0.11, lag: 0.55, cone: 0.09, see: 45, strafe: 0.3, nade: 0.03, fov: 1.2, spread: 0.05, burst: [0.45, 0.8], head: 0 },
+  normal: { react: 0.55, turn: 5.5, err: 0.055, lag: 0.3, cone: 0.065, see: 65, strafe: 0.6, nade: 0.1, fov: 1.5, spread: 0.02, burst: [0.9, 0.45], head: 0.1 },
+  hard:   { react: 0.25, turn: 10, err: 0.022, lag: 0.12, cone: 0.045, see: 90, strafe: 1, nade: 0.2, fov: 2.0, spread: 0.004, burst: [2.5, 0.15], head: 0.3 },
 };
 const now = () => performance.now() / 1000;
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -64,7 +66,8 @@ export class Bot {
     }
     if (best && best !== this.target) {
       this.reactAt = t + sk.react * (0.7 + Math.random() * 0.6);
-      this.errX = (Math.random() - 0.5) * sk.err * 6; this.errY = (Math.random() - 0.5) * sk.err * 4;
+      this.flick = 1; // initial flick error that settles over ~0.7s
+      this.errPh = Math.random() * 10;
     }
     this.target = best;
     if (best) { this.lastSeen = { x: best.body.x, y: best.body.y, z: best.body.z }; this.lastSeenAt = t; }
@@ -182,17 +185,23 @@ export class Bot {
     const [ex, ey, ez] = this.eye();
     if (tgt) {
       const def = WEAPONS[p.cur];
-      let ax = tgt.body.x, ay = tgt.body.y + (sk === SKILL.hard && Math.random() < 0.3 ? 1.55 : 1.1), az = tgt.body.z;
+      if (t > (this.aimPickAt || 0)) { this.aimHead = Math.random() < sk.head; this.aimPickAt = t + 1.5; }
+      let ax = tgt.body.x, ay = tgt.body.y + (this.aimHead ? 1.55 : 1.1), az = tgt.body.z;
       const d = Math.hypot(ax - ex, ay - ey, az - ez);
       if (def.type === 'projectile') {
         const tt = d / def.speed;
         ax += tgt.body.vx * tt; az += tgt.body.vz * tt;
         ay = tgt.body.y + 0.3; // aim at feet for splash
       }
-      // drifting error
-      this.errX += (Math.random() - 0.5) * sk.err * dt * 8; this.errY += (Math.random() - 0.5) * sk.err * dt * 6;
-      this.errX *= 1 - dt * 1.5; this.errY *= 1 - dt * 1.5;
+      // persistent wobble + flick-in + tracking lag against strafing targets (never decays to perfect aim)
+      this.flick = Math.max(0, (this.flick || 0) - dt * 1.4);
+      const ph = (this.errPh || 0) + t;
       const dx = ax - ex, dy = ay - ey, dz = az - ez;
+      const hd = Math.hypot(dx, dz) || 1;
+      const lateral = Math.abs((tgt.body.vx * -dz + tgt.body.vz * dx) / hd) / hd; // target angular speed (rad/s)
+      const wob = sk.err * (1 + this.flick * 3 + Math.min(2.5, lateral * sk.lag * 4));
+      this.errX = wob * (Math.sin(ph * 1.7) * 0.7 + Math.sin(ph * 4.3 + 1.1) * 0.3);
+      this.errY = wob * 0.6 * (Math.sin(ph * 2.3 + 2.0) * 0.7 + Math.sin(ph * 5.1) * 0.3);
       wantYaw = Math.atan2(-dx, -dz) + this.errX;
       wantPitch = Math.atan2(dy, Math.hypot(dx, dz)) + this.errY;
     } else if (ml > 0.05) {
@@ -213,9 +222,12 @@ export class Bot {
       const d = Math.hypot(tgt.body.x - ex, tgt.body.z - ez);
       const err = Math.abs(angDiff(this.yaw, wantYaw - this.errX)) + Math.abs(this.pitch - (wantPitch - this.errY));
       const cone = sk.cone + Math.atan2(0.6, d);
-      if (err < cone && d < def.range) {
+      // trigger discipline: fire in bursts, pause between them
+      if (t > (this.burstEnd || 0) + sk.burst[1]) this.burstEnd = t + sk.burst[0] * (0.7 + Math.random() * 0.6);
+      const triggerDown = t <= this.burstEnd || !def.auto;
+      if (err < cone && d < def.range && triggerDown) {
         const dir = [-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)];
-        room.botFire(p, [ex, ey, ez], dir, def.spread * 0.85);
+        room.botFire(p, [ex, ey, ez], dir, def.spread * 0.85 + sk.spread);
       }
       if (d < MELEE.range && Math.random() < dt * 4) room.melee(p, tgt.id);
       if (t >= this.nextNade && p.grenades > 0 && d > 8 && d < 28) {

@@ -3,14 +3,15 @@ const KEY = 'riftarena:v1';
 const defaults = {
   name: '',
   character: 'vanguard',
-  settings: { sens: 1, adsSens: 0.8, fov: 90, volume: 0.7, quality: 'high', invert: false, voice: true, showFps: false, toggleAds: false },
+  cosmetics: {}, // per operative: { hat, face, back, buddy }
+  settings: { sens: 1, adsSens: 0.8, fov: 90, volume: 0.7, quality: 'high', invert: false, voice: true, showFps: false, toggleAds: false, toggleCrouch: false, fullscreen: true, voiceGender: 'female' },
   stats: { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, bestStreak: 0, score: 0 },
 };
 
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { ...defaults, ...raw, settings: { ...defaults.settings, ...(raw.settings || {}) }, stats: { ...defaults.stats, ...(raw.stats || {}) } };
+    return { ...defaults, ...raw, cosmetics: { ...(raw.cosmetics || {}) }, settings: { ...defaults.settings, ...(raw.settings || {}) }, stats: { ...defaults.stats, ...(raw.stats || {}) } };
   } catch { return structuredClone(defaults); }
 }
 

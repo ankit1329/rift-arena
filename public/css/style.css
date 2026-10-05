@@ -352,3 +352,35 @@ table.sb tr.team-blue td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 #pause-chars button { padding: 7px 4px; font-size: 12px; border-left: 3px solid var(--c); }
 #pause-chars button.sel { background: color-mix(in srgb, var(--c) 25%, transparent); }
 .touch-warn { color: var(--warn); font-size: 13px; }
+
+/* ---------- cosmetics customizer ---------- */
+.customizer { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 14px; }
+.customizer h4 { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; margin: 0 0 2px; }
+.cz-row { display: grid; grid-template-columns: 52px 26px 1fr 26px; align-items: center; gap: 4px; }
+.cz-row span { font-family: var(--font); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.cz-row b { font-family: var(--font); font-size: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c, var(--text)); }
+.cz-row button, .cz-rand { appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,0.04); color: var(--text); cursor: pointer; font-family: var(--font); height: 24px; padding: 0 8px; }
+.cz-row button:hover, .cz-rand:hover { border-color: var(--accent); background: rgba(125,249,255,0.12); }
+.cz-rand { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+/* weapon icons */
+.kf .w { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; background: rgba(255,255,255,0.06); color: #dfe8ff; }
+.wicon { width: 44px; height: 14px; display: block; }
+.kf .hs { color: var(--warn); font-size: 13px; }
+.sicon { width: 40px; height: 12px; display: inline-block; vertical-align: middle; margin-right: 6px; color: var(--text); opacity: 0.85; }
+.slot.on .sicon { opacity: 1; color: var(--accent); }
+
+/* ---------- ability feedback (edges only, centre stays clear) ---------- */
+#ability-fx { inset: 0; --ac: 125, 249, 255; }
+#ability-fx > div { position: absolute; inset: 0; opacity: 0; }
+.afx-edge { background: radial-gradient(ellipse at center, transparent 58%, rgba(var(--ac), 0.28) 100%); transition: opacity 0.4s; }
+#ability-fx.on .afx-edge { opacity: 1; animation: afxBreath 1.6s ease-in-out infinite; }
+@keyframes afxBreath { 50% { opacity: 0.6; } }
+.afx-flash { background: radial-gradient(ellipse at center, transparent 30%, rgba(var(--ac), 0.55) 100%); }
+.afx-flash.go { animation: afxFlash 0.55s ease-out; }
+@keyframes afxFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.afx-ring { left: 50% !important; top: 50% !important; width: 40px; height: 40px; inset: auto !important; margin: -20px 0 0 -20px; border-radius: 50%; border: 3px solid rgba(var(--ac), 0.9); box-shadow: 0 0 24px rgba(var(--ac), 0.8), inset 0 0 18px rgba(var(--ac), 0.5); }
+.afx-ring.go { animation: afxRing 0.9s cubic-bezier(.15,.6,.3,1) forwards; }
+@keyframes afxRing { 0% { opacity: 0.95; transform: scale(0.4); } 100% { opacity: 0; transform: scale(48); } }
+#ability-fx.cloak .afx-edge { background: repeating-linear-gradient(0deg, rgba(var(--ac), 0.05) 0 2px, transparent 2px 5px), radial-gradient(ellipse at center, transparent 50%, rgba(var(--ac), 0.32) 100%); }
+#ability-fx.fortify .afx-edge { background: radial-gradient(ellipse at center, transparent 55%, rgba(var(--ac), 0.34) 100%); box-shadow: inset 0 0 0 3px rgba(var(--ac), 0.25); }

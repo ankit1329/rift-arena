@@ -1,5 +1,6 @@
 // DOM heads-up display.
 import { CHARACTERS, WEAPONS, MODES, PICKUPS } from '/shared/constants.js';
+import { weaponIcon } from './icons.js';
 import { SOLIDS, UPLINKS, terrainHeight, LAVA_RECT, ICE_RECT, PICKUP_SPOTS, BOUND } from '/shared/map.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +55,7 @@ export class Hud {
   }
 
   effects(fx, clock) {
-    const names = { quad: ['OVERCHARGE', '#c23dff'], haste: ['HASTE', '#ffe14d'], fortify: ['FORTIFIED', '#3d9bff'], cloak: ['CLOAKED', '#d7b8ff'], scan: ['SONAR', '#00c2ff'], protect: ['SHIELDED', '#7df9ff'] };
+    const names = { quad: ['OVERCHARGE', '#c23dff'], haste: ['HASTE', '#ffe14d'], fortify: ['FORTIFIED', '#3d9bff'], cloak: ['CLOAKED', '#d7b8ff'], scan: ['SONAR', '#00c2ff'], protect: ['SHIELDED', '#7df9ff'], phase: ['PHASED', '#3dffef'] };
     let html = '';
     for (const k in fx) {
       const left = fx[k] - clock;
@@ -83,7 +84,7 @@ export class Hud {
     const slotKey = `${cur}|${power}|${inv.w.rifle?.mag}|${inv.w.pistol?.mag}|${power ? inv.w[power].mag : ''}`;
     if (this.cache.slots !== slotKey) {
       this.cache.slots = slotKey;
-      const slot = (n, id) => id ? `<div class="slot ${cur === id ? 'on' : ''}"><i>${n}</i>${WNAMES[id]} <b>${inv.w[id].mag}</b></div>` : `<div class="slot empty"><i>${n}</i>—</div>`;
+      const slot = (n, id) => id ? `<div class="slot ${cur === id ? 'on' : ''}"><i>${n}</i>${weaponIcon(id, 'sicon')}<b>${inv.w[id].mag}</b></div>` : `<div class="slot empty"><i>${n}</i>—</div>`;
       this.el.slots.innerHTML = slot(1, 'rifle') + slot(2, 'pistol') + slot(3, power);
     }
     this.set('gr', this.el.grenades, 'innerHTML', `G · Frag <b>${'●'.repeat(inv.gr)}${'○'.repeat(Math.max(0, 4 - inv.gr))}</b>`);
@@ -139,7 +140,8 @@ export class Hud {
     const div = document.createElement('div');
     div.className = 'kf' + ((k && k.id === meId) || v.id === meId ? ' me' : '');
     const nm = (p) => `<b style="color:${teamOf(p)}">${esc(p.name)}</b>`;
-    div.innerHTML = k && k.id !== v.id ? `${nm(k)}<span class="w">${WNAMES[w] || w}${head ? ' <span class="hs">◉</span>' : ''}</span>${nm(v)}` : `<span class="w">${WNAMES[w] || w}</span>${nm(v)}`;
+    const icon = `<span class="w" title="${WNAMES[w] || w}">${weaponIcon(w)}${head ? '<span class="hs" title="Headshot">◉</span>' : ''}</span>`;
+    div.innerHTML = k && k.id !== v.id ? `${nm(k)}${icon}${nm(v)}` : `${icon}${nm(v)}`;
     this.el.killfeed.prepend(div);
     while (this.el.killfeed.children.length > 6) this.el.killfeed.lastChild.remove();
     setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 600); }, 6000);
@@ -314,6 +316,7 @@ export class Hud {
     for (const p of pickups) {
       const [x, y] = P(p.x, p.z);
       g.fillStyle = p.color;
+      if (p.weapon) { g.fillRect(x - 3.5, y - 1.5, 7, 3); g.fillRect(x - 3.5, y - 1.5, 2, 4.5); continue; } // small gun glyph
       g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.fill();
     }
     for (const o of others) {

@@ -6,6 +6,7 @@ import {
 } from '../shared/constants.js';
 import { PICKUP_SPOTS, SPAWNS, UPLINKS, TELEPORTERS, inLava } from '../shared/map.js';
 import { Bot } from './bot.js';
+import { sanitizeCosmetics, randomCosmetics } from '../shared/cosmetics.js';
 import { recordMatch } from './db.js';
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
@@ -50,13 +51,14 @@ export class Room {
   enemies(a, b) { return a !== b && !this.sameTeam(a, b); }
 
   // ---------------- membership ----------------
-  addHuman(socket, name, character) {
+  addHuman(socket, name, character, cos) {
     if (this.humans().length >= MAX_PLAYERS) return null;
     if (this.players.size >= MAX_PLAYERS) {
       const bot = this.bots().pop();
       if (bot) this.removePlayer(bot.id, true);
     }
     const p = this.createPlayer(name, character, false);
+    p.cos = sanitizeCosmetics(cos);
     p.socket = socket;
     if (!this.hostId || !this.players.get(this.hostId) || this.players.get(this.hostId).bot) this.hostId = p.id;
     socket.join(this.channel);
@@ -89,6 +91,7 @@ export class Room {
       streak: 0, bestStreak: 0, multi: 0, lastKillAt: 0, lastKiller: null, ping: 0, lastState: 0, history: [], uplinkAcc: 0,
       leapAt: 0, lavaCd: 0, spinning: false, allowMoveUntil: 0, lastChat: 0,
     };
+    p.cos = bot ? randomCosmetics() : sanitizeCosmetics(null);
     this.players.set(id, p);
     if (bot) p.ai = new Bot(this, p);
     return p;
@@ -145,7 +148,7 @@ export class Room {
     return {
       code: this.code, name: this.name, hostId: this.hostId, phase: this.phase, settings: this.settings, isPublic: this.isPublic,
       countdownEnd: this.phase === 'countdown' ? this.phaseEnd - now() : null,
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, ready: p.ready, team: p.team, bot: p.bot, ping: p.ping })),
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, ready: p.ready, team: p.team, bot: p.bot, ping: p.ping, cos: p.cos })),
     };
   }
   broadcastLobby() { this.emit('lobby', this.lobbyState()); this.manager.roomsChanged(); }
@@ -164,6 +167,12 @@ export class Room {
     if (!Object.hasOwn(CHARACTERS, ch)) return;
     if (this.phase === 'playing' && p.alive) { p.pendingCharacter = ch; this.send(p, 'chat', { sys: true, text: `You will play as ${CHARACTERS[ch].name} on your next respawn.` }); return; }
     p.character = ch;
+    this.broadcastLobby();
+  }
+  setCosmetics(p, cos) {
+    const next = sanitizeCosmetics(cos);
+    if (JSON.stringify(next) === JSON.stringify(p.cos)) return;
+    p.cos = next;
     this.broadcastLobby();
   }
   setTeam(p, team) {
@@ -214,7 +223,7 @@ export class Room {
     };
   }
   publicPlayer(p) {
-    return { id: p.id, name: p.name, character: p.character, team: p.team, bot: p.bot, alive: p.alive, roundWins: p.roundWins };
+    return { id: p.id, name: p.name, character: p.character, team: p.team, bot: p.bot, alive: p.alive, roundWins: p.roundWins, cos: p.cos };
   }
 
   startMatch() {
@@ -662,12 +671,12 @@ export class Room {
     p.abilityReadyAt = c + ch.ability.cd;
     const a = ch.ability.id;
     switch (a) {
-      case 'fortify': p.armor = Math.min(150, p.armor + 50); p.fx.fortify = c + ch.ability.dur; break;
+      case 'fortify': p.armor = Math.min(125, p.armor + ch.ability.armor); p.fx.fortify = c + ch.ability.dur; break;
       case 'cloak': p.fx.cloak = c + ch.ability.dur; break;
-      case 'blink': p.allowMoveUntil = now() + 0.6; break;
+      case 'blink': p.allowMoveUntil = now() + 0.6; p.fx.phase = c + ch.ability.dur; break;
       case 'leap': p.leapAt = now(); p.allowMoveUntil = now() + 2.5; break;
       case 'heal':
-        p.hp = Math.min(p.maxHp, p.hp + 70);
+        p.hp = Math.min(p.maxHp, p.hp + ch.ability.heal);
         for (const o of this.players.values()) {
           if (o !== p && o.alive && this.sameTeam(p, o) && Math.hypot(o.body.x - p.body.x, o.body.z - p.body.z) < 10) o.hp = Math.min(o.maxHp, o.hp + 40);
         }
@@ -683,7 +692,7 @@ export class Room {
 
   slam(p) {
     p.leapAt = 0;
-    this.explode(p.body.x, p.body.y + 0.3, p.body.z, 5, 45, p, 'slam', 9, true);
+    this.explode(p.body.x, p.body.y + 0.3, p.body.z, 5, CHARACTERS.blaze.ability.slam, p, 'slam', 9, true);
   }
 
   applyDamage(target, amount, attacker, info = {}) {
@@ -692,7 +701,8 @@ export class Room {
     if (target.fx.protect && target.fx.protect > c) return;
     if (attacker && attacker !== target && !this.enemies(attacker, target)) return;
     if (attacker && attacker.fx.quad > c && info.weapon !== 'lava') amount *= 2;
-    if (target.fx.fortify > c) amount *= 0.5;
+    if (target.fx.fortify > c) amount *= 1 - CHARACTERS.vanguard.ability.dr;
+    if (target.fx.phase > c) amount *= 0.65; // Volt post-blink
     if (attacker === target) amount *= 0.5; // self damage (rocket jumps)
     const absorbed = Math.min(target.armor, amount * RULES.armorAbsorb);
     target.armor -= absorbed;
@@ -776,7 +786,7 @@ export class Room {
     this.scoresDirty = true;
   }
 
-  announce(text, kind) { this.emit('ann', { text, kind }); }
+  announce(text, kind, extra = {}) { this.emit('ann', { text, kind, ...extra }); }
 
   botBanter(killer, victim) {
     const t = now();
@@ -866,7 +876,8 @@ export class Room {
     const dt = Math.max(0.016, t - p.lastState);
     const dist = Math.hypot(nx - b.x, nz - b.z);
     const free = t < p.allowMoveUntil;
-    let maxD = (free ? 45 : 22) * dt + 2.5;
+    // abilities/knockback grant a short window for big moves (Blink covers 10 m in a single update)
+    let maxD = free ? 45 * dt + 12 : 22 * dt + 2.5;
     // teleporting is only accepted to the exit linked to the pad we were standing near
     const tp = TELEPORTERS.find((x) => Math.hypot(b.x - x.x, b.z - x.z) < 4);
     const exit = tp && TELEPORTERS.find((x) => x.id === tp.to).exit;
@@ -928,7 +939,7 @@ export class Room {
         p.ai.update(dt, live);
         const ch = CHARACTERS[p.character];
         const def = WEAPONS[p.cur];
-        const speedMul = ch.speed * (def.moveMul || 1) * (p.fx.haste > c ? 1.35 : 1);
+        const speedMul = ch.speed * (def.moveMul || 1) * (p.fx.haste > c ? 1.35 : 1) * (p.fx.cloak > c ? 1.15 : 1);
         const evs = stepCharacter(this.world, p.body, p.ai.inp, dt, { speedMul, noInput: !live, accelMul: p.character === 'volt' ? 1.3 : 1 });
         if (evs.length) { p.ai.onMoveEvents(evs); if (evs.includes('lava')) p.lavaTouch = true; }
         p.yaw = p.ai.yaw; p.pitch = p.ai.pitch;
@@ -994,7 +1005,7 @@ export class Room {
         p.pickups++;
         this.emit('pk', { i: k.i, a: 0, r: k.respawnAt });
         this.emit('got', { id: p.id, type: k.type, x: r2(k.x), y: r2(k.y), z: r2(k.z) });
-        if (k.def.dur || k.type === 'w_minigun' || k.type === 'mega') this.announce(`${p.name} grabbed ${k.def.name}`, 'grab');
+        if (k.def.dur || k.type === 'w_minigun' || k.type === 'mega') this.announce(`${p.name} grabbed ${k.def.name}`, 'grab', { id: p.id, type: k.type });
       }
     }
     for (let i = 0; i < this.drops.length; i++) {
@@ -1165,7 +1176,7 @@ export class Room {
       if (p.fx.scan > c) fl |= 4096;
       pl.push([p.id, r2(b.x), r2(b.y), r2(b.z), Math.round(p.yaw * 1000) / 1000, Math.round(p.pitch * 1000) / 1000, fl, WEAPON_IDS.indexOf(p.cur), Math.ceil(p.hp)]);
     }
-    const pr = this.projectiles.map((q) => [q.id, q.kind === 'rocket' ? 0 : 1, r2(q.x), r2(q.y), r2(q.z)]);
+    const pr = this.projectiles.map((q) => [q.id, q.kind === 'rocket' ? 0 : 1, r2(q.x), r2(q.y), r2(q.z), q.owner]);
     const base = { t: r2(c), p: pl, pr, u: this.uplinkState(), ts: this.isTeams() ? this.teamScores() : null };
     for (const p of this.players.values()) {
       if (p.bot || !p.socket) continue;

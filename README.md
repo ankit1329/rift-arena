@@ -32,7 +32,7 @@ Profile, settings and career stats are kept in the browser's **localStorage**.
 | Mouse | Aim · **LMB** fire · **RMB** aim down sights (scope on the Rail) |
 | Space | Jump (hold to bunny-hop) |
 | Shift | Sprint |
-| C | Crouch · press while sprinting to **slide** |
+| C / Ctrl | Crouch (crouch-walking is **silent**) · press while sprinting to **slide** · optional toggle mode in Settings |
 | E | Operative ability |
 | G | Frag grenade |
 | V / F | Melee (backstabs deal double damage) |
@@ -40,7 +40,9 @@ Profile, settings and career stats are kept in the browser's **localStorage**.
 | 1 / 2 / 3 · wheel · Q | Rifle / sidearm / power weapon · cycle · last weapon |
 | Enter | Chat (`/t message` or **T** for team chat) |
 | Tab | Scoreboard |
-| Esc | Pause menu (settings, switch operative, leave) |
+| Esc | Pause menu (settings, switch operative, leave). In fullscreen, hold Esc to leave fullscreen |
+
+On deploy the game goes fullscreen and uses the browser's **Keyboard Lock** (Chrome/Edge), so shortcuts like Ctrl+W, Ctrl+S, F5 or Alt menus can't interrupt a match. Turn this off in Settings if you prefer windowed play.
 
 ## Game design
 
@@ -73,12 +75,20 @@ Environmental deaths (lava, a rocket knockback into lava) are credited to the la
 ### Operatives
 | Operative | HP | Speed | Ability (E) | Passive |
 |---|---|---|---|---|
-| **Vanguard** (Juggernaut) | 150 | 0.90× | **Fortify:** +50 armor and 50% damage reduction for 5 s (18 s cooldown) | Heavy plating |
-| **Phantom** (Infiltrator) | 85 | 1.12× | **Cloak:** near-invisible for 6 s; firing reveals you (16 s) | Silent footsteps |
-| **Volt** (Skirmisher) | 100 | 1.05× | **Blink:** teleport 10 m in your move direction (6 s) | Faster acceleration |
-| **Blaze** (Assault) | 110 | 1.00× | **Rocket Leap:** huge jump, landing shockwave deals 45 damage (10 s) | Half lava damage |
-| **Pulse** (Medic) | 100 | 1.00× | **Bio Burst:** heal 70 HP, and nearby teammates heal 40 (14 s) | Regenerates to full HP (others regenerate to 50%) |
-| **Echo** (Recon) | 100 | 1.00× | **Sonar Pulse:** reveal all enemies through walls and on the minimap for 7 s (16 s) | +15% headshot damage |
+| **Vanguard** (Juggernaut) | 115 | 0.92× | **Fortify:** +25 armor and 25% damage reduction for 4 s (20 s cooldown) | Heavy plating |
+| **Phantom** (Infiltrator) | 95 | 1.10× | **Cloak:** near-invisible and 15% faster for 6 s; firing reveals you (14 s) | Footsteps almost inaudible |
+| **Volt** (Skirmisher) | 105 | 1.06× | **Blink:** teleport 10 m in your move direction, then take 35% less damage for 1.5 s (7 s) | Faster acceleration |
+| **Blaze** (Assault) | 110 | 1.00× | **Rocket Leap:** huge jump, landing shockwave deals 55 damage (8 s) | Half lava damage |
+| **Pulse** (Medic) | 100 | 1.00× | **Bio Burst:** heal 55 HP, and nearby teammates heal 40 (14 s) | Regenerates to full HP (others regenerate to 50%) |
+| **Echo** (Recon) | 105 | 1.00× | **Sonar Pulse:** reveal all enemies through walls and on the minimap for 7 s (14 s) | +15% headshot damage |
+
+Balance is checked with `test/balance.sim.js`, which fast-forwards dozens of bot-only matches with every operative rotated through every slot. After tuning, K/D per operative sits between 0.93 and 1.12 (it was 0.81-1.51) and score per match is within about 3%.
+
+### Cosmetics
+Every operative can wear a **hat, face item, back item and a floating buddy**: 38 items such as party hats, propeller caps, traffic cones, googly eyes, wizard beards, capes, shark fins, wind-up keys, toy rockets, a companion cube and a bumble bee. Items are always drawn in the wearer's operative colours, so characters stay recognisable while friends can tell each other apart at a glance. Customise them in the lobby (saved per operative in localStorage); bots pick random loadouts.
+
+### Audio & announcer
+Footsteps are positional and loud enough to track enemies by ear: sprinting is loudest, crouch-walking is silent, and Phantom is almost inaudible. The announcer picks the most natural voice your browser has (Edge's "Natural" voices work best), varies its lines and delivery per event, and plays a musical stinger: first blood, multi-kills, streaks, shutdowns, taking or losing the lead, match point, last ten seconds, power-weapon pickups, getting spotted by sonar, round results, and a fanfare (or a sad trombone) at the end.
 
 ### Weapons
 Everyone spawns with the **Pulse Rifle**, the **Sidearm** (infinite reserve ammo) and 2 frag grenades. Power weapons take slot 3. Picking one up replaces the one you're carrying, and dying drops it for 15 seconds.
@@ -89,9 +99,11 @@ Everyone spawns with the **Pulse Rifle**, the **Sidearm** (infinite reserve ammo
 | Sidearm | Accurate semi-auto backup | Spawn |
 | Viper SMG | Very fast fire, close range | Ice-lake watchtower |
 | Breaker Shotgun | 11 pellets, close range | Ruins mezzanine |
-| Longshot Rail | 90 body / ~200 head damage, 4.5× scope | Forge roof (sniper perch) |
+| Longshot Rail (sniper) | 90 body / ~200 head damage, 4.5× scope | Forge roof in the north (sniper perch) |
 | Havoc Launcher | Splash rockets with knockback (rocket jumps!) | Hilltop |
 | **Hellstorm** (super weapon) | Minigun with spin-up, 250 rounds | **Top of the Citadel**, reached by jump pads. Very exposed. |
+
+Every weapon spawn has a tall coloured light beacon and a gun icon on the minimap. Rockets fly at 62 m/s (your own rocket is drawn instantly via client prediction). Grenades land roughly where you aim (5–38 m depending on pitch), grip the floor and still bank off walls.
 
 Damage falls off with range. Armor absorbs 60% of incoming damage. Hip-fire spread grows when you move or are airborne, and shrinks when you crouch or aim down sights.
 
@@ -142,6 +154,8 @@ test/       physics, navigation, and headless multiplayer/bot tests
 npm test             # physics + navigation unit tests
 npm run test:match   # headless client hosts a bot match (server must be running)
 npm run test:bots    # bot behaviour probe: stuck detection, kills (server must be running)
+node test/balance.sim.js 48 240 hard   # operative balance (no server needed, ~4 min)
+node test/difficulty.sim.js            # bot lethality per difficulty level
 ```
 
 ## Deploying

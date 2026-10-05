@@ -80,6 +80,7 @@
           <canvas id="preview"></canvas>
           <div class="char-info" id="char-info"></div>
         </div>
+        <div class="customizer" id="customizer"></div>
       </div>
       <div class="panel players-panel">
         <div class="panel-head"><h3>Players</h3><span class="muted" id="player-count"></span></div>
@@ -130,6 +131,7 @@
     <div id="dmg-numbers"></div>
     <div id="scope"><div class="scope-ring"></div></div>
     <div id="hurt-flash"></div>
+    <div id="ability-fx"><div class="afx-edge"></div><div class="afx-flash"></div><div class="afx-ring"></div></div>
     <div id="vitals">
       <div class="char-tag" id="hud-char"></div>
       <div class="bar-row"><span class="bar-icon">✚</span><div class="bar hp"><div id="hp-fill"></div><div id="hp-ghost"></div></div><b id="hp-num">100</b></div>
@@ -147,7 +149,7 @@
     <div id="netinfo"></div>
     <div id="death-screen"><div class="ds-title">ELIMINATED</div><div id="ds-killer"></div><div id="ds-timer"></div><div class="muted">Tip: <span id="ds-tip"></span></div></div>
     <div id="scoreboard"></div>
-    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift sprint · C slide · E ability · G grenade · Enter chat · Tab scores</span></div></div>
+    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift sprint · C/Ctrl crouch &amp; slide · E ability · G grenade · Enter chat · Tab scores · Esc pause</span></div></div>
   </section>
 
   <!-- ================= OVERLAYS ================= -->
@@ -174,8 +176,11 @@
         <label>Graphics quality <select id="opt-quality"><option value="high">High (bloom + shadows)</option><option value="medium">Medium (shadows)</option><option value="low">Low (fastest)</option></select></label>
         <label class="check"><input type="checkbox" id="opt-invert" /> Invert mouse Y</label>
         <label class="check"><input type="checkbox" id="opt-voice" /> Announcer voice</label>
+        <label>Announcer <select id="opt-voicegender"><option value="female">Female (Siri-style, default)</option><option value="male">Male</option></select></label>
         <label class="check"><input type="checkbox" id="opt-fps" /> Show FPS / ping</label>
         <label class="check"><input type="checkbox" id="opt-toggleads" /> Toggle aim (instead of hold)</label>
+        <label class="check"><input type="checkbox" id="opt-togglecrouch" /> Toggle crouch (instead of hold)</label>
+        <label class="check"><input type="checkbox" id="opt-fullscreen" /> Fullscreen while playing (blocks browser shortcuts; hold Esc to exit)</label>
       </div>
       <button class="btn primary" data-close>Done</button>
     </div>
@@ -209,7 +214,7 @@
           <table class="keys">
             <tr><td>WASD</td><td>Move</td></tr><tr><td>Mouse</td><td>Aim · LMB fire · RMB aim down sights</td></tr>
             <tr><td>Space</td><td>Jump (hold to bunny hop)</td></tr><tr><td>Shift</td><td>Sprint</td></tr>
-            <tr><td>C</td><td>Crouch · slide while sprinting</td></tr><tr><td>E</td><td>Operative ability</td></tr>
+            <tr><td>C / Ctrl</td><td>Crouch (silent footsteps) · slide while sprinting</td></tr><tr><td>E</td><td>Operative ability</td></tr>
             <tr><td>G</td><td>Throw frag grenade</td></tr><tr><td>V / F</td><td>Melee (backstabs deal 2×)</td></tr>
             <tr><td>R</td><td>Reload</td></tr><tr><td>1 2 3 / wheel / Q</td><td>Switch weapons</td></tr>
             <tr><td>Enter</td><td>Chat (start with /t for team chat)</td></tr><tr><td>Tab</td><td>Scoreboard</td></tr>
