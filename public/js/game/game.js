@@ -396,7 +396,7 @@ export class Game {
       this.hud.hitmarker(h.h, h.k);
       if (h.k) sfx.play('kill');
       else sfx.play(h.h ? 'headshot' : 'hit', null, 0.6);
-      this.hud.damageNumber({ x: h.x, y: h.y, z: h.z }, h.d, h.h);
+      this.hud.damageNumber({ x: h.x, y: h.y, z: h.z }, h.d, h.h, h.zn === 2);
     });
     n.on('hurt', (h) => {
       sfx.play(h.w === 'lava' ? 'lava' : 'hurt');

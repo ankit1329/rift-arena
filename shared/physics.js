@@ -481,34 +481,39 @@ export function hasLineOfSight(world, ax, ay, az, bx, by, bz) {
   return !hit || hit.t >= d - 0.15;
 }
 
-// Player hitboxes: body box + head sphere
+// Player hitboxes: head sphere, torso box (hips to shoulders), legs box (feet to hips).
+// Heights follow the character rig: hips sit at ~0.95 m standing, ~0.66 m crouched.
 export function playerHitShapes(pl) {
   const crouch = !!pl.crouch;
-  const bodyTop = crouch ? 0.85 : 1.38;
-  const headY = crouch ? 1.0 : 1.6;
-  return { bodyTop, headY, headR: 0.27, half: 0.42 };
+  return {
+    legTop: crouch ? 0.5 : 0.85,
+    bodyTop: crouch ? 0.85 : 1.38,
+    headY: crouch ? 1.0 : 1.6,
+    headR: 0.27,
+    half: 0.42,
+  };
 }
 
+/** Ray vs player. Returns { t, zone: 'head' | 'body' | 'legs', head } for the nearest hit, or null. */
 export function rayHitPlayer(ox, oy, oz, dx, dy, dz, pl, maxDist, pad = 0) {
   const s = playerHitShapes(pl);
   let best = null;
+  const take = (t, zone) => { if (t >= 0 && t <= maxDist && (!best || t < best.t)) best = { t, zone, head: zone === 'head' }; };
   // head sphere
   const cx = pl.x - ox, cy = pl.y + s.headY - oy, cz = pl.z - oz;
   const tca = cx * dx + cy * dy + cz * dz;
   if (tca > 0) {
     const d2 = cx * cx + cy * cy + cz * cz - tca * tca;
     const r = s.headR + pad;
-    if (d2 < r * r) {
-      const t = tca - Math.sqrt(r * r - d2);
-      if (t <= maxDist) best = { t, head: true };
-    }
+    if (d2 < r * r) take(tca - Math.sqrt(r * r - d2), 'head');
   }
   const h = s.half + pad;
-  const hit = rayBox(ox, oy, oz, dx, dy, dz, [pl.x - h, pl.y, pl.z - h], [pl.x + h, pl.y + s.bodyTop, pl.z + h]);
-  if (hit && hit.t0 >= 0 && hit.t0 <= maxDist && (!best || hit.t0 < best.t)) best = { t: hit.t0, head: false };
+  const torso = rayBox(ox, oy, oz, dx, dy, dz, [pl.x - h, pl.y + s.legTop, pl.z - h], [pl.x + h, pl.y + s.bodyTop, pl.z + h]);
+  if (torso) take(torso.t0, 'body');
+  const legs = rayBox(ox, oy, oz, dx, dy, dz, [pl.x - h * 0.8, pl.y, pl.z - h * 0.8], [pl.x + h * 0.8, pl.y + s.legTop, pl.z + h * 0.8]);
+  if (legs) take(legs.t0, 'legs');
   return best;
 }
-
 // Volt's blink: move up to `dist` meters horizontally, stopping short of walls.
 export function computeBlink(world, b, dx, dz, dist = 10) {
   const l = Math.hypot(dx, dz);

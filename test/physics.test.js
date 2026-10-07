@@ -89,6 +89,11 @@ for (const s of SPAWNS) {
   ok(p && p.head, 'headshot ray hits head');
   const p2 = rayHitPlayer(0, 1.0, 10, 0, 0, -1, { x: 0, y: 0, z: 0 }, 50);
   ok(p2 && !p2.head, 'body ray hits body');
+  // hit zones, standing and crouched (ray fired horizontally at the given height)
+  const zoneAt = (y, crouch) => rayHitPlayer(0, y, 10, 0, 0, -1, { x: 0, y: 0, z: 0, crouch }, 50)?.zone;
+  ok(zoneAt(1.65) === 'head' && zoneAt(1.1) === 'body' && zoneAt(0.5) === 'legs', `standing zones: ${zoneAt(1.65)}/${zoneAt(1.1)}/${zoneAt(0.5)}`);
+  ok(zoneAt(1.02, true) === 'head' && zoneAt(0.7, true) === 'body' && zoneAt(0.3, true) === 'legs', `crouched zones: ${zoneAt(1.02, true)}/${zoneAt(0.7, true)}/${zoneAt(0.3, true)}`);
+  ok(zoneAt(2.2) === undefined, 'ray above the head misses');
 }
 // 10. Pickups are reachable surfaces (not inside solids)
 for (const p of PICKUP_SPOTS) {

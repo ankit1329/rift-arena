@@ -75,14 +75,14 @@ Environmental deaths (lava, a rocket knockback into lava) are credited to the la
 ### Operatives
 | Operative | HP | Speed | Ability (E) | Passive |
 |---|---|---|---|---|
-| **Vanguard** (Juggernaut) | 115 | 0.92× | **Fortify:** +25 armor and 25% damage reduction for 4 s (20 s cooldown) | Heavy plating |
+| **Vanguard** (Juggernaut) | 110 | 0.90× | **Fortify:** +25 armor and 25% damage reduction for 4 s (20 s cooldown) | Heavy plating |
 | **Phantom** (Infiltrator) | 95 | 1.10× | **Cloak:** near-invisible and 15% faster for 6 s; firing reveals you (14 s) | Footsteps almost inaudible |
-| **Volt** (Skirmisher) | 105 | 1.06× | **Blink:** teleport 10 m in your move direction, then take 35% less damage for 1.5 s (7 s) | Faster acceleration |
+| **Volt** (Skirmisher) | 105 | 1.06× | **Blink:** teleport 10 m in your move direction, then take 35% less damage for 1.5 s (6 s) | Faster acceleration |
 | **Blaze** (Assault) | 110 | 1.00× | **Rocket Leap:** huge jump, landing shockwave deals 55 damage (8 s) | Half lava damage |
-| **Pulse** (Medic) | 100 | 1.00× | **Bio Burst:** heal 55 HP, and nearby teammates heal 40 (14 s) | Regenerates to full HP (others regenerate to 50%) |
+| **Pulse** (Medic) | 100 | 1.00× | **Bio Burst:** heal 50 HP, and nearby teammates heal 40 (14 s) | Regenerates to 80% HP (others regenerate to 50%) |
 | **Echo** (Recon) | 105 | 1.00× | **Sonar Pulse:** reveal all enemies through walls and on the minimap for 7 s (14 s) | +15% headshot damage |
 
-Balance is checked with `test/balance.sim.js`, which fast-forwards dozens of bot-only matches with every operative rotated through every slot. After tuning, K/D per operative sits between 0.93 and 1.12 (it was 0.81-1.51) and score per match is within about 3%.
+Balance is checked with `test/balance.sim.js`, which fast-forwards dozens of bot-only matches with every operative rotated through every slot. After tuning, K/D per operative sits between 0.90 and 1.11 (it was 0.81-1.51) and score per match is within about 2.5%.
 
 ### Cosmetics
 Every operative can wear a **hat, face item, back item and a floating buddy**: 38 items such as party hats, propeller caps, traffic cones, googly eyes, wizard beards, capes, shark fins, wind-up keys, toy rockets, a companion cube and a bumble bee. Items are always drawn in the wearer's operative colours, so characters stay recognisable while friends can tell each other apart at a glance. Customise them in the lobby (saved per operative in localStorage); bots pick random loadouts.
@@ -106,6 +106,20 @@ Everyone spawns with the **Pulse Rifle**, the **Sidearm** (infinite reserve ammo
 Every weapon spawn has a tall coloured light beacon and a gun icon on the minimap. Rockets fly at 62 m/s (your own rocket is drawn instantly via client prediction). Grenades land roughly where you aim (5–38 m depending on pitch), grip the floor and still bank off walls.
 
 Damage falls off with range. Armor absorbs 60% of incoming damage. Hip-fire spread grows when you move or are airborne, and shrinks when you crouch or aim down sights.
+
+### Damage zones
+Every player has three hit zones: **head**, **body** (hips to shoulders) and **legs** (below the hips). Shotgun pellets are counted per zone and applied as one hit. A shot only counts as a headshot kill if the head dealt at least half of that shot's damage.
+
+| Weapon | Body dmg | Head | Legs | Shots to kill: head / body / legs (100 HP) | Why |
+|---|---|---|---|---|---|
+| Pulse Rifle | 13 | 1.8× | 0.8× | 5 / 8 / 10 | The all-rounder. 1.8× gives every operative the same 5-headshot kill. Legs cost 2 extra shots, which punishes spraying low without feeling hopeless. |
+| Sidearm | 30 | 1.55× | 0.75× | 3 / 4 / 5 | Infinite-ammo backup, so it must not beat the rifle. Its old 2.0× two-tapped everyone. 1.55× is a clean 3 headshots for all, matching the rifle's 0.4 s headshot kill. |
+| Viper SMG | 11 | 1.5× | 0.85× | 7 / 10 / 11 | Very fast fire means hits are easy, so headshots get a small bonus and legs a small penalty. |
+| Breaker Shotgun | 11 ×11 | 1.4× | 0.9× | per pellet | Pellets spread across the body naturally, so legs barely matter. Head pellets reward aiming high at mid range. |
+| Longshot Rail | 90 | 2.2× | 0.65× | 1 / 2 / 2 | The most precise, slowest gun. A headshot kills anyone without heavy armour, and a body shot leaves 5-20 HP. Leg shots do 58: still 2 to kill, but they leave you far healthier. |
+| Hellstorm | 13 | 1.25× | 0.9× | 7 / 8 / 9 | The rare super weapon wins on volume. A small headshot bonus stops it being a precision laser on top of that. |
+
+Not zone-based: rockets (35 direct + up to 70 splash), grenades (up to 100), barrels (up to 90) and Blaze's shockwave (55) all scale with distance from the blast. Melee does 55, or 2.1× from behind (115, enough to kill any operative without armour). Echo's passive adds +15% to headshots, which moves some breakpoints, for example 4 rifle headshots instead of 5. Damage numbers are colour-coded: yellow for head, white for body, grey for legs. `node test/breakpoints.js` prints the full shots-to-kill table against every operative's health.
 
 ### Risk-and-reward pickups
 - **Overcharge** (2× damage for 15 s): on an island in the lava, reached via stepping stones.
@@ -156,6 +170,8 @@ npm run test:match   # headless client hosts a bot match (server must be running
 npm run test:bots    # bot behaviour probe: stuck detection, kills (server must be running)
 node test/balance.sim.js 48 240 hard   # operative balance (no server needed, ~4 min)
 node test/difficulty.sim.js            # bot lethality per difficulty level
+node test/breakpoints.js               # shots-to-kill per weapon, zone and operative HP
+node test/zones.test.js                # end-to-end hit-zone damage (server running with RIFT_DEV=1)
 ```
 
 ## Deploying

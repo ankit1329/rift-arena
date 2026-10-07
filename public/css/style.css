@@ -404,3 +404,5 @@ table.sb tr.team-blue td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 #ads-reticle.ring::after { content: ''; position: absolute; width: 60px; height: 60px; left: -30px; top: -30px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--rc) 70%, transparent); box-shadow: 0 0 4px rgba(0,0,0,.6); }
 #ads-reticle.chevron i { width: 14px; height: 14px; left: -7px; top: -2px; border-left: 2px solid var(--rc); border-top: 2px solid var(--rc); transform: rotate(45deg); filter: drop-shadow(0 0 3px var(--rc)); }
 #ads-reticle.chevron::after { content: ''; position: absolute; left: -1px; top: 14px; width: 2px; height: 26px; background: repeating-linear-gradient(to bottom, var(--rc) 0 2px, transparent 2px 8px); }
+
+.dnum.legs { color: #a9b3c8; font-size: 15px; }

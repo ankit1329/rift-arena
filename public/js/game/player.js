@@ -8,6 +8,7 @@ import { sfx } from '../audio.js';
 import { store } from '../storage.js';
 
 const DT = 1 / 60;
+const ZONE_CODE = { body: 0, head: 1, legs: 2 }; // wire format for hit zones
 const v3 = new THREE.Vector3();
 
 export class Input {
@@ -411,9 +412,11 @@ export class LocalPlayer {
         let end;
         if (best) {
           end = o.clone().addScaledVector(d, best.h.t);
-          const r = hits.get(best.tg.id) || { n: 0, head: false };
-          r.n++; r.head = r.head || best.h.head;
-          hits.set(best.tg.id, r);
+          // hits are grouped per target AND zone (pellets can land on head, body and legs in one blast)
+          const key = best.tg.id + ':' + best.h.zone;
+          const r = hits.get(key) || { id: best.tg.id, zone: best.h.zone, n: 0 };
+          r.n++;
+          hits.set(key, r);
           game.effects.blood(end, best.h.head ? 0xffe14d : 0xff3d4a, def.pellets > 1 ? 3 : 8);
         } else {
           end = o.clone().addScaledVector(d, maxT);
@@ -427,12 +430,12 @@ export class LocalPlayer {
         if (def.rail) game.effects.tracer(muzzle, end, def.tracer, 0.06, 0.6, true);
         else if (k < 4 || Math.random() < 0.4) game.effects.tracer(muzzle, end, def.tracer ?? 0xffe0a0, def.pellets > 1 ? 0.012 : 0.02, 0.1);
       }
-      msg.h = [...hits].map(([id, r]) => [id, r.head ? 1 : 0, r.n]);
+      msg.h = [...hits.values()].map((r) => [r.id, ZONE_CODE[r.zone], r.n]);
       msg.b = [...barrels];
       msg.l = +firstLen.toFixed(2);
       game.net.emit('f', msg);
       if (hits.size) {
-        const anyHead = [...hits.values()].some((r) => r.head);
+        const anyHead = [...hits.values()].some((r) => r.zone === 'head');
         game.hud.hitmarker(anyHead, false);
         sfx.play(anyHead ? 'headshot' : 'hit', null, 0.7);
       }

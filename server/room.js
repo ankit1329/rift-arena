@@ -15,6 +15,7 @@ const now = () => performance.now() / 1000;
 const BANTER_KILL = ['ez', 'too slow!', 'sit down', 'gg go next', 'that one was clean', 'boom.', 'stay mad', 'nice try though', 'outplayed'];
 const BANTER_DIE = ['lag', 'how??', 'ok that was a good shot', 'revenge incoming', 'ugh', 'wp', 'I was reloading!', 'next time...', 'lucky'];
 const r2 = (v) => Math.round(v * 100) / 100;
+const ZONES = ['body', 'head', 'legs']; // hit-zone wire codes
 
 let projectileSeq = 1, dropSeq = 1;
 
@@ -531,19 +532,29 @@ export class Room {
     if (Math.hypot(o[0] - eye[0], o[1] - eye[1], o[2] - eye[2]) > 3.5) { o[0] = eye[0]; o[1] = eye[1]; o[2] = eye[2]; }
     if (def.type === 'projectile') { this.spawnRocket(p, o, dir); return; }
     this.emit('shot', { id: p.id, w, o: o.map(r2), d: dir.map((v) => Math.round(v * 1000) / 1000), l: r2(clamp(+msg.l || def.range, 0, def.range)) });
-    const hits = Array.isArray(msg.h) ? msg.h.slice(0, 8) : [];
+    // h = [[targetId, zone (0 body | 1 head | 2 legs), pellets], ...]; grouped per target, validated once per target
+    const hits = Array.isArray(msg.h) ? msg.h.slice(0, 12) : [];
     const seen = new Set();
+    const perTarget = new Map();
     let budget = def.pellets; // one shot can never deliver more than its pellet count
     for (const h of hits) {
-      if (!Array.isArray(h) || seen.has(h[0]) || budget <= 0) continue;
-      seen.add(h[0]);
+      if (!Array.isArray(h) || budget <= 0) continue;
+      const zone = ZONES[h[1] | 0] || 'body';
+      const key = h[0] + ':' + zone;
+      if (seen.has(key)) continue;
+      seen.add(key);
       const target = this.players.get(h[0]);
       if (!target || !target.alive || !this.enemies(p, target)) continue;
       const pellets = clamp(h[2] | 0, 1, budget);
       budget -= pellets;
+      const g = perTarget.get(target) || {};
+      g[zone] = (g[zone] || 0) + pellets;
+      perTarget.set(target, g);
+    }
+    for (const [target, zones] of perTarget) {
       if (!this.validateHit(p, target, o, dir, def)) continue;
       const dist = Math.hypot(target.body.x - o[0], target.body.z - o[2]);
-      this.dealHitscan(p, target, def, !!h[1], pellets, dist);
+      this.dealHitscan(p, target, def, zones, dist);
     }
     const barrels = Array.isArray(msg.b) ? [...new Set(msg.b)].slice(0, 2) : [];
     for (const bid of barrels) {
@@ -575,11 +586,25 @@ export class Room {
     return ok;
   }
 
-  dealHitscan(p, target, def, head, pellets, dist) {
-    let dmg = def.dmg * pellets * this.falloff(def, dist);
-    if (head) dmg *= def.head * (p.character === 'echo' ? 1.15 : 1);
+  zoneMul(p, def, zone) {
+    if (zone === 'head') return def.head * (p.character === 'echo' ? 1.15 : 1); // Echo passive: +15% headshot damage
+    if (zone === 'legs') return def.legs ?? 1;
+    return def.body ?? 1;
+  }
+
+  // zones = { head: pellets, body: pellets, legs: pellets } for ONE shot against ONE target -> one damage event
+  dealHitscan(p, target, def, zones, dist) {
+    const base = def.dmg * this.falloff(def, dist);
+    let dmg = 0, headDmg = 0, legDmg = 0;
+    for (const zone in zones) {
+      const d = base * zones[zone] * this.zoneMul(p, def, zone);
+      dmg += d;
+      if (zone === 'head') headDmg += d; else if (zone === 'legs') legDmg += d;
+    }
+    // the zone that dealt most of this shot's damage decides headshot credit and hit feedback
+    const zone = headDmg >= dmg * 0.5 ? 'head' : legDmg > dmg * 0.5 ? 'legs' : 'body';
     p.hits++;
-    this.applyDamage(target, dmg, p, { weapon: def.id, head });
+    this.applyDamage(target, dmg, p, { weapon: def.id, head: zone === 'head', zone });
   }
 
   // Server-side hitscan (bots)
@@ -597,10 +622,9 @@ export class Room {
         if (h && (!best || h.t < best.h.t)) best = { t, h };
       }
       if (best) {
-        const key = best.t.id;
-        const r = results.get(key) || { t: best.t, head: false, n: 0, dist: best.h.t };
-        r.n++; r.head = r.head || best.h.head;
-        results.set(key, r);
+        const r = results.get(best.t.id) || { t: best.t, zones: {}, dist: best.h.t };
+        r.zones[best.h.zone] = (r.zones[best.h.zone] || 0) + 1;
+        results.set(best.t.id, r);
         if (k === 0) tracerLen = best.h.t;
       } else {
         if (k === 0) tracerLen = maxT;
@@ -608,7 +632,7 @@ export class Room {
       }
     }
     this.emit('shot', { id: p.id, w: def.id, o: o.map(r2), d: dir.map((v) => Math.round(v * 1000) / 1000), l: r2(tracerLen) });
-    for (const r of results.values()) this.dealHitscan(p, r.t, def, r.head, r.n, r.dist);
+    for (const r of results.values()) this.dealHitscan(p, r.t, def, r.zones, r.dist);
   }
 
   botFire(p, o, dir, spread) {
@@ -719,7 +743,7 @@ export class Room {
       if (target.ai) target.ai.onHurt(attacker);
     }
     const killed = target.hp <= 0;
-    if (attacker && attacker !== target) this.send(attacker, 'hit', { t: target.id, d: Math.round(amount), h: info.head ? 1 : 0, k: killed ? 1 : 0, x: r2(target.body.x), y: r2(target.body.y + (info.head ? 1.7 : 1.1)), z: r2(target.body.z) });
+    if (attacker && attacker !== target) this.send(attacker, 'hit', { t: target.id, d: Math.round(amount), h: info.head ? 1 : 0, zn: info.zone === 'legs' ? 2 : info.head ? 1 : 0, k: killed ? 1 : 0, x: r2(target.body.x), y: r2(target.body.y + (info.head ? 1.7 : info.zone === 'legs' ? 0.5 : 1.1)), z: r2(target.body.z) });
     this.send(target, 'hurt', { f: attacker ? attacker.id : 0, d: Math.round(amount), x: attacker ? r2(attacker.body.x) : null, z: attacker ? r2(attacker.body.z) : null, w: info.weapon });
     if (killed) this.kill(target, attacker, info);
   }
@@ -989,7 +1013,7 @@ export class Room {
     }
     if (b.y < -30) { this.applyDamage(p, 999, null, { weapon: 'world' }); return; }
     // regen
-    const cap = p.character === 'pulse' ? p.maxHp : p.maxHp * 0.5;
+    const cap = p.maxHp * (p.character === 'pulse' ? 0.8 : 0.5); // Pulse passive
     if (p.hp < cap && c - p.lastDamageAt > RULES.regenDelay) p.hp = Math.min(cap, p.hp + RULES.regenRate * dt);
     if (p.hp > p.maxHp) p.hp = Math.max(p.maxHp, p.hp - RULES.overhealDecay * dt);
     if (p.armor > 100) p.armor = Math.max(100, p.armor - RULES.overhealDecay * dt);

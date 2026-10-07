@@ -57,10 +57,10 @@ export const TEAM_COLORS = { red: 0xff4757, blue: 0x3d8bff };
 
 export const CHARACTERS = {
   vanguard: {
-    id: 'vanguard', name: 'Vanguard', role: 'Juggernaut', hp: 115, speed: 0.92,
+    id: 'vanguard', name: 'Vanguard', role: 'Juggernaut', hp: 110, speed: 0.9,
     color: 0x3d7bff, accent: 0x9fd0ff, visor: 0x7df9ff, build: 'heavy',
     ability: { id: 'fortify', name: 'Fortify', cd: 20, dur: 4, armor: 25, dr: 0.25, desc: 'Gain 25 armor and take 25% less damage for 4s.' },
-    passive: 'Heavy plating: +15% max health.',
+    passive: 'Heavy plating: +10% max health.',
     stats: { health: 5, speed: 2, mobility: 2, power: 4 },
   },
   phantom: {
@@ -73,7 +73,7 @@ export const CHARACTERS = {
   volt: {
     id: 'volt', name: 'Volt', role: 'Skirmisher', hp: 105, speed: 1.06,
     color: 0xffd23d, accent: 0xfff3b0, visor: 0x3dffef, build: 'normal',
-    ability: { id: 'blink', name: 'Blink', cd: 7, dur: 1.5, desc: 'Teleport 10m in your move direction; take 35% less damage for 1.5s after.' },
+    ability: { id: 'blink', name: 'Blink', cd: 6, dur: 1.5, desc: 'Teleport 10m in your move direction; take 35% less damage for 1.5s after.' },
     passive: 'Static legs: faster sprint acceleration.',
     stats: { health: 3, speed: 4, mobility: 5, power: 3 },
   },
@@ -87,8 +87,8 @@ export const CHARACTERS = {
   pulse: {
     id: 'pulse', name: 'Pulse', role: 'Medic', hp: 100, speed: 1.0,
     color: 0x22e08a, accent: 0xb8ffd9, visor: 0xffffff, build: 'normal',
-    ability: { id: 'heal', name: 'Bio Burst', cd: 14, dur: 0, heal: 55, desc: 'Heal 55 HP instantly. Nearby teammates heal 40.' },
-    passive: 'Nanites: regenerate to full health (others only to 50%).',
+    ability: { id: 'heal', name: 'Bio Burst', cd: 14, dur: 0, heal: 50, desc: 'Heal 50 HP instantly. Nearby teammates heal 40.' },
+    passive: 'Nanites: regenerate up to 80% health (others only to 50%).',
     stats: { health: 3, speed: 3, mobility: 3, power: 3 },
   },
   echo: {
@@ -103,29 +103,33 @@ export const CHARACTER_IDS = Object.keys(CHARACTERS);
 
 // type: hitscan | projectile
 // interval = seconds between shots. spread = radians (cone half-angle) when hip-firing.
+// Zone multipliers (head / body / legs) - see README 'Damage zones' for the reasoning and kill breakpoints:
+//  - head scales with how hard each hit is to land (slow precision weapons high, fast spray weapons low)
+//  - legs punish sloppy aim most on precision weapons; spray/spread weapons barely (they naturally hit low)
+//  - values chosen so headshot breakpoints are the same for every operative (95-115 HP); only Echo's passive shifts them
 export const WEAPONS = {
   rifle: {
-    id: 'rifle', name: 'Pulse Rifle', slot: 1, type: 'hitscan', dmg: 13, head: 1.9, interval: 0.1, auto: true,
+    id: 'rifle', name: 'Pulse Rifle', slot: 1, type: 'hitscan', dmg: 13, head: 1.8, body: 1, legs: 0.8, interval: 0.1, auto: true,
     mag: 30, reserve: 180, reload: 1.6, spread: 0.018, adsSpread: 0.004, range: 220, falloff: [40, 90, 0.6],
     recoil: 0.015, zoom: 1.35, pellets: 1, tracer: 0x7df9ff, sound: 'rifle', moveMul: 1,
   },
   pistol: {
-    id: 'pistol', name: 'Sidearm', slot: 2, type: 'hitscan', dmg: 30, head: 2.0, interval: 0.2, auto: false,
+    id: 'pistol', name: 'Sidearm', slot: 2, type: 'hitscan', dmg: 30, head: 1.55, body: 1, legs: 0.75, interval: 0.2, auto: false,
     mag: 12, reserve: Infinity, reload: 1.1, spread: 0.012, adsSpread: 0.003, range: 160, falloff: [30, 70, 0.6],
     recoil: 0.025, zoom: 1.25, pellets: 1, tracer: 0xfff3b0, sound: 'pistol', moveMul: 1.05,
   },
   smg: {
-    id: 'smg', name: 'Viper SMG', slot: 3, type: 'hitscan', dmg: 11, head: 1.6, interval: 0.06, auto: true,
+    id: 'smg', name: 'Viper SMG', slot: 3, type: 'hitscan', dmg: 11, head: 1.5, body: 1, legs: 0.85, interval: 0.06, auto: true,
     mag: 40, reserve: 160, reload: 1.4, spread: 0.03, adsSpread: 0.015, range: 120, falloff: [18, 45, 0.5],
     recoil: 0.01, zoom: 1.2, pellets: 1, tracer: 0xb8ffd9, sound: 'smg', moveMul: 1.05, power: true,
   },
   shotgun: {
-    id: 'shotgun', name: 'Breaker Shotgun', slot: 3, type: 'hitscan', dmg: 11, head: 1.4, interval: 0.85, auto: false,
+    id: 'shotgun', name: 'Breaker Shotgun', slot: 3, type: 'hitscan', dmg: 11, head: 1.4, body: 1, legs: 0.9, interval: 0.85, auto: false,
     mag: 6, reserve: 30, reload: 2.0, spread: 0.075, adsSpread: 0.055, range: 60, falloff: [10, 30, 0.35],
     recoil: 0.06, zoom: 1.15, pellets: 11, tracer: 0xffc29a, sound: 'shotgun', moveMul: 1, power: true,
   },
   sniper: {
-    id: 'sniper', name: 'Longshot Rail', slot: 3, type: 'hitscan', dmg: 90, head: 2.2, interval: 1.25, auto: false,
+    id: 'sniper', name: 'Longshot Rail', slot: 3, type: 'hitscan', dmg: 90, head: 2.2, body: 1, legs: 0.65, interval: 1.25, auto: false,
     mag: 5, reserve: 20, reload: 2.2, spread: 0.06, adsSpread: 0.0, range: 400, falloff: null,
     recoil: 0.08, zoom: 4.5, scope: true, pellets: 1, tracer: 0xff3d6e, rail: true, sound: 'sniper', moveMul: 0.95, power: true,
   },
@@ -135,14 +139,15 @@ export const WEAPONS = {
     pellets: 1, sound: 'rocket', moveMul: 0.92, knock: 16, power: true,
   },
   minigun: {
-    id: 'minigun', name: 'Hellstorm', slot: 3, type: 'hitscan', dmg: 13, head: 1.5, interval: 0.045, auto: true, spinup: 0.45,
+    id: 'minigun', name: 'Hellstorm', slot: 3, type: 'hitscan', dmg: 13, head: 1.25, body: 1, legs: 0.9, interval: 0.045, auto: true, spinup: 0.45,
     mag: 250, reserve: 0, reload: 0, spread: 0.035, adsSpread: 0.025, range: 160, falloff: [30, 80, 0.6],
     recoil: 0.004, zoom: 1.1, pellets: 1, tracer: 0xffe14d, sound: 'minigun', moveMul: 0.78, power: true, superWeapon: true,
   },
 };
 
 export const GRENADE = { dmg: 100, radius: 6.5, fuse: 2.0, speed: 28, knock: 12, max: 4, start: 2 };
-export const MELEE = { dmg: 55, range: 2.6, interval: 0.7, backstabMul: 2 };
+// backstab 2.1x = 115.5: kills any operative without armour from behind (2.0x left 115-HP Vanguard on 5 HP)
+export const MELEE = { dmg: 55, range: 2.6, interval: 0.7, backstabMul: 2.1 };
 export const BARREL = { dmg: 90, radius: 6.5, hp: 30, respawn: 30, knock: 14 };
 export const LAVA = { dps: 40, bounce: 9.5 };
 
