@@ -4,7 +4,7 @@ const defaults = {
   name: '',
   character: 'vanguard',
   cosmetics: {}, // per operative: { hat, face, back, buddy }
-  settings: { sens: 1, adsSens: 0.8, fov: 90, volume: 0.7, quality: 'high', invert: false, voice: true, showFps: false, toggleAds: false, toggleCrouch: false, fullscreen: true, voiceGender: 'female' },
+  settings: { sens: 1, adsSens: 0.8, fov: 90, volume: 0.7, quality: 'high', invert: false, voice: true, showFps: false, toggleAds: false, toggleCrouch: false, fullscreen: true, voiceGender: 'female', autoRun: true },
   stats: { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, bestStreak: 0, score: 0 },
 };
 

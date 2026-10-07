@@ -744,7 +744,7 @@ export class Game {
       cam.position.y += Math.sin(L.bobPhase * 2) * 0.025 * bobAmt - L.landShake;
       cam.rotation.set(L.pitch + L.recoil + (Math.random() - 0.5) * shake * 0.03, L.yaw + L.recoilYaw + (Math.random() - 0.5) * shake * 0.03, L.body.slideT > 0 ? 0.05 : 0);
       const zoom = 1 + (def.zoom - 1) * L.adsT;
-      const sprintFov = L.body.sprinting ? 6 : 0;
+      const sprintFov = L.body.sprinting ? (s.autoRun ? 3 : 6) : 0;
       this.fovKick = Math.max(0, (this.fovKick || 0) - dt * 30);
       const fov = (s.fov + sprintFov + this.fovKick) / zoom;
       if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 16); cam.updateProjectionMatrix(); }

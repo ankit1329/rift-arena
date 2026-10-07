@@ -87,7 +87,7 @@ function openSettings() {
   for (const [id, key, fmt] of opts) { $(id).value = s[key]; $(id + '-v').textContent = fmt(+s[key]); }
   $('opt-quality').value = s.quality;
   $('opt-voicegender').value = s.voiceGender;
-  $('opt-invert').checked = s.invert; $('opt-voice').checked = s.voice; $('opt-fps').checked = s.showFps; $('opt-toggleads').checked = s.toggleAds; $('opt-togglecrouch').checked = s.toggleCrouch; $('opt-fullscreen').checked = s.fullscreen;
+  $('opt-invert').checked = s.invert; $('opt-voice').checked = s.voice; $('opt-fps').checked = s.showFps; $('opt-toggleads').checked = s.toggleAds; $('opt-togglecrouch').checked = s.toggleCrouch; $('opt-autorun').checked = s.autoRun; $('opt-fullscreen').checked = s.fullscreen;
   overlay('modal-settings', true);
 }
 for (const [id, key, fmt] of opts) {
@@ -96,7 +96,7 @@ for (const [id, key, fmt] of opts) {
     if (key === 'volume') sfx.setVolume(+e.target.value);
   });
 }
-for (const [id, key] of [['opt-invert', 'invert'], ['opt-voice', 'voice'], ['opt-fps', 'showFps'], ['opt-toggleads', 'toggleAds'], ['opt-togglecrouch', 'toggleCrouch'], ['opt-fullscreen', 'fullscreen']]) $(id).addEventListener('change', (e) => { store.settings[key] = e.target.checked; save(); });
+for (const [id, key] of [['opt-invert', 'invert'], ['opt-voice', 'voice'], ['opt-fps', 'showFps'], ['opt-toggleads', 'toggleAds'], ['opt-togglecrouch', 'toggleCrouch'], ['opt-autorun', 'autoRun'], ['opt-fullscreen', 'fullscreen']]) $(id).addEventListener('change', (e) => { store.settings[key] = e.target.checked; save(); });
 $('opt-voicegender').addEventListener('change', (e) => { store.settings.voiceGender = e.target.value; save(); announcer.voice = announcer.pickVoice(); announcer.event('first_blood'); });
 $('opt-quality').addEventListener('change', (e) => {
   store.settings.quality = e.target.value; save();

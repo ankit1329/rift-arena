@@ -220,7 +220,7 @@ export class LocalPlayer {
     const k = (c) => (act && input.down(c) ? 1 : 0);
     const inp = {
       // jump needs a fresh press (buffered 0.15s so it still lands on time) - no auto bunny-hopping; holding the trigger cancels sprint
-      f: k('KeyW') - k('KeyS'), s: k('KeyD') - k('KeyA'), jump: act && t - (this.jumpPressedAt = input.hit('Space') ? t : this.jumpPressedAt || -9) < 0.15, sprint: !!(k('ShiftLeft') || k('ShiftRight')) && !(act && input.mouse.l),
+      f: k('KeyW') - k('KeyS'), s: k('KeyD') - k('KeyA'), jump: act && t - (this.jumpPressedAt = input.hit('Space') ? t : this.jumpPressedAt || -9) < 0.15, sprint: (s.autoRun ? !(k('ShiftLeft') || k('ShiftRight')) : !!(k('ShiftLeft') || k('ShiftRight'))) && act && !input.mouse.l, // auto-run: Shift walks
       crouch: false, yaw: this.yaw, ads: false,
     };
     // crouch: hold (default) or toggle; C or Ctrl

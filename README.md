@@ -30,8 +30,8 @@ Profile, settings and career stats are kept in the browser's **localStorage**.
 |---|---|
 | WASD | Move |
 | Mouse | Aim · **LMB** fire · **RMB** aim down sights (scope on the Rail) |
-| Space | Jump (hold to bunny-hop) |
-| Shift | Sprint |
+| Space | Jump |
+| Shift | Walk. You run by default; walking is quieter (softer footsteps) and steadier. Switch to hold-to-sprint in Settings |
 | C / Ctrl | Crouch (crouch-walking is **silent**) · press while sprinting to **slide** · optional toggle mode in Settings |
 | E | Operative ability |
 | G | Frag grenade |

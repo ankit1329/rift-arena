@@ -150,7 +150,7 @@
     <div id="netinfo"></div>
     <div id="death-screen"><div class="ds-title">ELIMINATED</div><div id="ds-killer"></div><div id="ds-timer"></div><div class="muted">Tip: <span id="ds-tip"></span></div></div>
     <div id="scoreboard"></div>
-    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift sprint · C/Ctrl crouch &amp; slide · E ability · G grenade · Enter chat · Tab scores · Esc pause</span></div></div>
+    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift walk · C/Ctrl crouch &amp; slide · E ability · G grenade · Enter chat · Tab scores · Esc pause</span></div></div>
   </section>
 
   <!-- ================= OVERLAYS ================= -->
@@ -180,6 +180,7 @@
         <label>Announcer <select id="opt-voicegender"><option value="female">Female (Siri-style, default)</option><option value="male">Male</option></select></label>
         <label class="check"><input type="checkbox" id="opt-fps" /> Show FPS / ping</label>
         <label class="check"><input type="checkbox" id="opt-toggleads" /> Toggle aim (instead of hold)</label>
+        <label class="check"><input type="checkbox" id="opt-autorun" /> Always run (hold Shift to walk quietly)</label>
         <label class="check"><input type="checkbox" id="opt-togglecrouch" /> Toggle crouch (instead of hold)</label>
         <label class="check"><input type="checkbox" id="opt-fullscreen" /> Fullscreen while playing (blocks browser shortcuts; hold Esc to exit)</label>
       </div>
@@ -214,7 +215,7 @@
           <h4>Controls</h4>
           <table class="keys">
             <tr><td>WASD</td><td>Move</td></tr><tr><td>Mouse</td><td>Aim · LMB fire · RMB aim down sights</td></tr>
-            <tr><td>Space</td><td>Jump (hold to bunny hop)</td></tr><tr><td>Shift</td><td>Sprint</td></tr>
+            <tr><td>Space</td><td>Jump</td></tr><tr><td>Shift</td><td>Walk (you run by default; walking is quieter and steadier)</td></tr>
             <tr><td>C / Ctrl</td><td>Crouch (silent footsteps) · slide while sprinting</td></tr><tr><td>E</td><td>Operative ability</td></tr>
             <tr><td>G</td><td>Throw frag grenade</td></tr><tr><td>V / F</td><td>Melee (backstabs deal 2×)</td></tr>
             <tr><td>R</td><td>Reload</td></tr><tr><td>1 2 3 / wheel / Q</td><td>Switch weapons</td></tr>
