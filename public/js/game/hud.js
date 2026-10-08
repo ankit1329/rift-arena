@@ -85,10 +85,10 @@ export class Hud {
     const slotKey = `${cur}|${power}|${inv.w.rifle?.mag}|${inv.w.pistol?.mag}|${power ? inv.w[power].mag : ''}|${inv.gr}`;
     if (this.cache.slots !== slotKey) {
       this.cache.slots = slotKey;
-      // 1 rifle · 2 sidearm · 3 picked-up weapon · 4 knife · 5 grenade (only while you have one)
+      // 1 rifle · 2 sidearm · 3 knife · 4 grenade · 5 picked-up weapon (empty slots shown dimmed)
       const slot = (n, id, icon, count) => id ? `<div class="slot ${cur === id ? 'on' : ''}"><i>${n}</i>${weaponIcon(icon || id, 'sicon')}<b>${count}</b></div>` : `<div class="slot empty"><i>${n}</i>—</div>`;
-      this.el.slots.innerHTML = slot(1, 'rifle', null, inv.w.rifle?.mag) + slot(2, 'pistol', null, inv.w.pistol?.mag) + slot(3, power, null, power ? inv.w[power].mag : '')
-        + slot(4, 'knife', 'melee', '') + (inv.gr > 0 ? slot(5, 'grenade', 'grenade', inv.gr) : '');
+      this.el.slots.innerHTML = slot(1, 'rifle', null, inv.w.rifle?.mag) + slot(2, 'pistol', null, inv.w.pistol?.mag) + slot(3, 'knife', 'melee', '')
+        + slot(4, inv.gr > 0 ? 'grenade' : null, 'grenade', inv.gr) + slot(5, power, null, power ? inv.w[power].mag : '');
     }
     this.set('gr', this.el.grenades, 'innerHTML', `G · Frag <b>${'●'.repeat(inv.gr)}${'○'.repeat(Math.max(0, 4 - inv.gr))}</b>`);
   }

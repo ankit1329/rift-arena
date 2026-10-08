@@ -167,10 +167,10 @@ export class LocalPlayer {
   }
 
   get def() { return WEAPONS[this.cur] || ITEMS[this.cur]; }
-  // Weapon list (number keys / scroll wheel): 1 rifle, 2 sidearm, 3 picked-up weapon, 4 knife, 5 grenade (if any left)
+  // Weapon list (number keys / scroll wheel), FPS-style: 1 rifle, 2 sidearm, 3 knife, 4 grenade (if any left), 5 picked-up weapon
   has(id) { return id === 'knife' ? true : id === 'grenade' ? this.inv.gr > 0 : !!this.inv.w[id]; }
   powerId() { return Object.keys(this.inv.w).find((k) => k !== 'rifle' && k !== 'pistol') || null; }
-  slotList() { return ['rifle', 'pistol', this.powerId(), 'knife', this.inv.gr > 0 ? 'grenade' : null].filter(Boolean); }
+  slotList() { return ['rifle', 'pistol', 'knife', this.inv.gr > 0 ? 'grenade' : null, this.powerId()].filter(Boolean); }
   speedMul(clock) {
     const ch = CHARACTERS[this.character];
     return ch.speed * (this.def.moveMul || 1) * (this.fx.haste > clock ? 1.35 : 1) * (this.fx.cloak > clock ? 1.15 : 1);
@@ -320,7 +320,7 @@ export class LocalPlayer {
   handleActions(input, t, clock) {
     const game = this.game;
     // weapon switching
-    const slots = { Digit1: 'rifle', Digit2: 'pistol', Digit3: this.powerId(), Digit4: 'knife', Digit5: 'grenade' };
+    const slots = { Digit1: 'rifle', Digit2: 'pistol', Digit3: 'knife', Digit4: 'grenade', Digit5: this.powerId() };
     for (const k in slots) if (slots[k] && input.hit(k)) this.switchTo(slots[k]);
     if (input.hit('KeyQ') && this.has(this.lastWeapon)) this.switchTo(this.lastWeapon);
     if (input.mouse.wheel) {

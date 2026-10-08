@@ -679,7 +679,7 @@ export class Room {
 
   melee(p, targetId) {
     if (!this.canAct(p)) return;
-    if (!p.bot && p.hold !== 'knife') return; // players melee with the knife out (slot 4)
+    if (!p.bot && p.hold !== 'knife') return; // players melee with the knife out (slot 3)
     const t = now();
     if (t - p.lastMelee < MELEE.interval * 0.8) return;
     p.lastMelee = t;

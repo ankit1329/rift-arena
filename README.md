@@ -39,7 +39,7 @@ Profile, settings and career stats are kept in the browser's **localStorage**.
 | E | Operative ability |
 | G | Quick-throw a frag grenade (from any weapon) |
 | R | Reload |
-| 1 2 3 4 5 · wheel · Q | Rifle · sidearm · picked-up weapon · **knife** · **grenade** (while you have one) · scroll through them · last weapon |
+| 1 2 3 4 5 · wheel · Q | Rifle · sidearm · **knife** · **grenade** (while you have one) · picked-up power weapon · scroll through them · last weapon |
 | LMB with knife / grenade out | Swing the knife (hold to keep swinging; backstabs deal double damage) / throw the grenade |
 | Z / middle mouse | **Ping** what you're aiming at for yourself and your team |
 | Enter | Chat (`/t message` or **T** for team chat) |
@@ -97,7 +97,7 @@ Every operative can wear a **hat, face item, back item and a floating buddy**, a
 Footsteps are positional and loud enough to track enemies by ear: sprinting is loudest, crouch-walking is silent, and Phantom is almost inaudible. The announcer picks the most natural voice your browser has (Edge's "Natural" voices work best), varies its lines and delivery per event, and plays a musical stinger: first blood, multi-kills, streaks, shutdowns, taking or losing the lead, match point, last ten seconds, power-weapon pickups, getting spotted by sonar, round results, and a fanfare (or a sad trombone) at the end.
 
 ### Weapons
-Everyone spawns with the **Pulse Rifle**, the **Sidearm** (infinite reserve ammo) and 2 frag grenades. Power weapons take slot 3. Picking one up replaces the one you're carrying, and dying drops it for 15 seconds.
+Everyone spawns with the **Pulse Rifle**, the **Sidearm** (infinite reserve ammo) and 2 frag grenades. Power weapons take slot 5 (slot 3 is the knife, slot 4 the grenade). Picking one up replaces the one you're carrying, and dying drops it for 15 seconds.
 
 | Weapon | Role | Where |
 |---|---|---|

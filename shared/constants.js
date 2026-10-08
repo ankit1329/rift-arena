@@ -119,27 +119,27 @@ export const WEAPONS = {
     recoil: 0.025, zoom: 1.25, pellets: 1, tracer: 0xfff3b0, sound: 'pistol', moveMul: 1.05,
   },
   smg: {
-    id: 'smg', name: 'Viper SMG', slot: 3, type: 'hitscan', dmg: 11, head: 1.5, body: 1, legs: 0.85, interval: 0.06, auto: true,
+    id: 'smg', name: 'Viper SMG', slot: 5, type: 'hitscan', dmg: 11, head: 1.5, body: 1, legs: 0.85, interval: 0.06, auto: true,
     mag: 40, reserve: 160, reload: 1.4, spread: 0.03, adsSpread: 0.015, range: 120, falloff: [18, 45, 0.5],
     recoil: 0.01, zoom: 1.2, pellets: 1, tracer: 0xb8ffd9, sound: 'smg', moveMul: 1.05, power: true,
   },
   shotgun: {
-    id: 'shotgun', name: 'Breaker Shotgun', slot: 3, type: 'hitscan', dmg: 11, head: 1.4, body: 1, legs: 0.9, interval: 0.85, auto: false,
+    id: 'shotgun', name: 'Breaker Shotgun', slot: 5, type: 'hitscan', dmg: 11, head: 1.4, body: 1, legs: 0.9, interval: 0.85, auto: false,
     mag: 6, reserve: 30, reload: 2.0, spread: 0.075, adsSpread: 0.055, range: 60, falloff: [10, 30, 0.35],
     recoil: 0.06, zoom: 1.15, pellets: 11, tracer: 0xffc29a, sound: 'shotgun', moveMul: 1, power: true,
   },
   sniper: {
-    id: 'sniper', name: 'Longshot Rail', slot: 3, type: 'hitscan', dmg: 90, head: 2.2, body: 1, legs: 0.65, interval: 1.25, auto: false,
+    id: 'sniper', name: 'Longshot Rail', slot: 5, type: 'hitscan', dmg: 90, head: 2.2, body: 1, legs: 0.65, interval: 1.25, auto: false,
     mag: 5, reserve: 20, reload: 2.2, spread: 0.06, adsSpread: 0.0, range: 400, falloff: null,
     recoil: 0.08, zoom: 4.5, scope: true, pellets: 1, tracer: 0xff3d6e, rail: true, sound: 'sniper', moveMul: 0.95, power: true,
   },
   rocket: {
-    id: 'rocket', name: 'Havoc Launcher', slot: 3, type: 'projectile', dmg: 105, splash: 5.5, speed: 62, interval: 0.95, auto: false,
+    id: 'rocket', name: 'Havoc Launcher', slot: 5, type: 'projectile', dmg: 105, splash: 5.5, speed: 62, interval: 0.95, auto: false,
     mag: 4, reserve: 12, reload: 2.3, spread: 0, adsSpread: 0, range: 300, recoil: 0.07, zoom: 1.2,
     pellets: 1, sound: 'rocket', moveMul: 0.92, knock: 16, power: true,
   },
   minigun: {
-    id: 'minigun', name: 'Hellstorm', slot: 3, type: 'hitscan', dmg: 13, head: 1.25, body: 1, legs: 0.9, interval: 0.045, auto: true, spinup: 0.45,
+    id: 'minigun', name: 'Hellstorm', slot: 5, type: 'hitscan', dmg: 13, head: 1.25, body: 1, legs: 0.9, interval: 0.045, auto: true, spinup: 0.45,
     mag: 250, reserve: 0, reload: 0, spread: 0.035, adsSpread: 0.025, range: 160, falloff: [30, 80, 0.6],
     recoil: 0.004, zoom: 1.1, pellets: 1, tracer: 0xffe14d, sound: 'minigun', moveMul: 0.78, power: true, superWeapon: true,
   },
@@ -149,11 +149,11 @@ export const GRENADE = { dmg: 100, radius: 6.5, fuse: 2.0, speed: 28, knock: 12,
 // backstab 2.1x = 115.5: kills any operative without armour from behind (2.0x left 115-HP Vanguard on 5 HP)
 export const MELEE = { dmg: 55, range: 2.6, interval: 0.7, backstabMul: 2.1 };
 
-// Non-gun equipment in the weapon list: slot 4 knife (every melee skin shares MELEE's damage and reach),
-// slot 5 a held frag (only while you have grenades). Knife-out movement is a little quicker.
+// Non-gun equipment in the weapon list: slot 3 knife (every melee skin shares MELEE's damage and reach),
+// slot 4 a held frag (only while you have grenades). Picked-up power weapons are slot 5. Knife-out movement is a little quicker.
 export const ITEMS = {
-  knife: { id: 'knife', name: 'Knife', slot: 4, item: 'melee', interval: MELEE.interval, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1.08 },
-  grenade: { id: 'grenade', name: 'Frag Grenade', slot: 5, item: 'throw', interval: 0.8, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1 },
+  knife: { id: 'knife', name: 'Knife', slot: 3, item: 'melee', interval: MELEE.interval, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1.08 },
+  grenade: { id: 'grenade', name: 'Frag Grenade', slot: 4, item: 'throw', interval: 0.8, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1 },
 };
 // Wire codes for "what a player is holding" in snapshots: guns first, then items.
 export const HELD_IDS = [...Object.keys(WEAPONS), ...Object.keys(ITEMS)];
