@@ -1,7 +1,7 @@
 // Local player: input, prediction, weapons, viewmodel.
 import * as THREE from 'three';
 import { makeBody, stepCharacter, raycastWorld, rayHitPlayer, computeBlink } from '/shared/physics.js';
-import { WEAPONS, CHARACTERS, MOVE, MELEE, GRENADE } from '/shared/constants.js';
+import { WEAPONS, ITEMS, CHARACTERS, MOVE, MELEE, GRENADE } from '/shared/constants.js';
 import { TELEPORTERS } from '/shared/map.js';
 import { buildWeapon, disposeObject } from './models.js';
 import { sfx } from '../audio.js';
@@ -15,7 +15,7 @@ export class Input {
   constructor(canvas) {
     this.keys = new Set();
     this.pressed = new Set();
-    this.mouse = { l: false, r: false, lPressed: false, rPressed: false, dx: 0, dy: 0, wheel: 0 };
+    this.mouse = { l: false, r: false, lPressed: false, rPressed: false, mPressed: false, dx: 0, dy: 0, wheel: 0 };
     this.locked = false;
     this.enabled = true;
     this.canvas = canvas;
@@ -40,6 +40,7 @@ export class Input {
       if (!this.locked) return;
       if (e.button === 0) { this.mouse.l = true; this.mouse.lPressed = true; }
       if (e.button === 2) { this.mouse.r = true; this.mouse.rPressed = true; }
+      if (e.button === 1) { this.mouse.mPressed = true; e.preventDefault(); } // middle click = ping
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; });
     addEventListener('mousemove', (e) => { if (this.locked) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } });
@@ -75,7 +76,7 @@ export class Input {
   }
   down(code) { return this.keys.has(code); }
   hit(code) { return this.pressed.has(code); }
-  endFrame() { this.pressed.clear(); this.mouse.lPressed = this.mouse.rPressed = false; this.mouse.dx = this.mouse.dy = 0; this.mouse.wheel = 0; }
+  endFrame() { this.pressed.clear(); this.mouse.lPressed = this.mouse.rPressed = this.mouse.mPressed = false; this.mouse.dx = this.mouse.dy = 0; this.mouse.wheel = 0; }
 }
 
 function spreadDir(d, spread) {
@@ -120,19 +121,22 @@ export class LocalPlayer {
   }
   setViewWeapon(id) {
     if (this.vmWeapon) { this.vmHolder.remove(this.vmWeapon); disposeObject(this.vmWeapon); }
-    this.vmWeapon = buildWeapon(id, true);
-    // gloved hands
     const ch = CHARACTERS[this.character];
+    const skin = this.game.roster?.get(this.game.meId)?.cos?.melee || 'knife';
+    this.vmWeapon = buildWeapon(id, true, { skin, tint: ch.color });
+    if (id === 'knife') this.vmWeapon.rotation.set(0.75, 0.1, 0.2); // held tip-up, angled in
+    // gloved hands
     const glove = new THREE.MeshStandardMaterial({ color: 0x1b2133, roughness: 0.7 });
     const cuff = new THREE.MeshStandardMaterial({ color: ch.color, roughness: 0.4, metalness: 0.3 });
     const hand = (x, y, z, rx) => {
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.14), glove); h.position.set(x, y, z); h.rotation.x = rx; this.vmWeapon.add(h);
       const a = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.3), cuff); a.position.set(x * 1.4, y - 0.05, z + 0.2); a.rotation.x = rx; this.vmWeapon.add(a);
     };
-    hand(0.0, -0.09, 0.06, 0.3);
-    hand(-0.03, -0.06, id === 'pistol' ? 0.02 : -0.25, 0.1);
+    if (id === 'knife') hand(0, -0.02, 0.03, -0.75);
+    else if (id === 'grenade') hand(0, -0.07, 0.01, 0.2);
+    else { hand(0.0, -0.09, 0.06, 0.3); hand(-0.03, -0.06, id === 'pistol' ? 0.02 : -0.25, 0.1); }
     this.vmHolder.add(this.vmWeapon);
-    this.vmId = id;
+    this.vmId = id; this.vmSkin = skin;
   }
 
   setInventory(inv) {
@@ -147,8 +151,8 @@ export class LocalPlayer {
     }
     this.inv = { w, cur: inv.cur, gr: inv.gr };
     const recentlySwitched = t < this.switchUntil + 0.3;
-    if (!w[this.cur]) this.switchTo(inv.cur in w ? inv.cur : 'rifle', true);
-    else if (inv.cur !== this.cur && !recentlySwitched) this.switchTo(inv.cur, true);
+    if (!this.has(this.cur)) this.switchTo(this.has(inv.cur) ? inv.cur : 'rifle', true);
+    else if (inv.cur !== this.cur && !recentlySwitched && this.has(inv.cur)) this.switchTo(inv.cur, true);
   }
 
   spawn(sp) {
@@ -162,14 +166,18 @@ export class LocalPlayer {
     this.switchUntil = performance.now() / 1000 + 0.3;
   }
 
-  get def() { return WEAPONS[this.cur]; }
+  get def() { return WEAPONS[this.cur] || ITEMS[this.cur]; }
+  // Weapon list (number keys / scroll wheel): 1 rifle, 2 sidearm, 3 picked-up weapon, 4 knife, 5 grenade (if any left)
+  has(id) { return id === 'knife' ? true : id === 'grenade' ? this.inv.gr > 0 : !!this.inv.w[id]; }
+  powerId() { return Object.keys(this.inv.w).find((k) => k !== 'rifle' && k !== 'pistol') || null; }
+  slotList() { return ['rifle', 'pistol', this.powerId(), 'knife', this.inv.gr > 0 ? 'grenade' : null].filter(Boolean); }
   speedMul(clock) {
     const ch = CHARACTERS[this.character];
     return ch.speed * (this.def.moveMul || 1) * (this.fx.haste > clock ? 1.35 : 1) * (this.fx.cloak > clock ? 1.15 : 1);
   }
 
   switchTo(id, silent = false) {
-    if (!this.inv.w[id]) return;
+    if (!this.has(id)) return;
     if (id === this.cur && this.vmId === id) return;
     if (id !== this.cur) this.lastWeapon = this.cur;
     this.cur = id;
@@ -237,7 +245,7 @@ export class LocalPlayer {
       if (s.toggleAds) { if (input.mouse.rPressed) this.adsToggle = !this.adsToggle; this.ads = this.adsToggle; }
       else this.ads = input.mouse.r;
     } else { this.ads = false; this.adsToggle = false; }
-    if (this.reloading || t < this.switchUntil) this.ads = false;
+    if (this.reloading || t < this.switchUntil || this.def.item) this.ads = false;
     inp.ads = this.ads;
     this.adsT += ((this.ads ? 1 : 0) - this.adsT) * Math.min(1, dt * 14);
 
@@ -312,28 +320,33 @@ export class LocalPlayer {
   handleActions(input, t, clock) {
     const game = this.game;
     // weapon switching
-    if (input.hit('Digit1')) this.switchTo('rifle');
-    if (input.hit('Digit2')) this.switchTo('pistol');
-    if (input.hit('Digit3')) { const p = Object.keys(this.inv.w).find((k) => k !== 'rifle' && k !== 'pistol'); if (p) this.switchTo(p); }
-    if (input.hit('KeyQ') && this.inv.w[this.lastWeapon]) this.switchTo(this.lastWeapon);
+    const slots = { Digit1: 'rifle', Digit2: 'pistol', Digit3: this.powerId(), Digit4: 'knife', Digit5: 'grenade' };
+    for (const k in slots) if (slots[k] && input.hit(k)) this.switchTo(slots[k]);
+    if (input.hit('KeyQ') && this.has(this.lastWeapon)) this.switchTo(this.lastWeapon);
     if (input.mouse.wheel) {
-      const list = ['rifle', 'pistol', ...Object.keys(this.inv.w).filter((k) => k !== 'rifle' && k !== 'pistol')];
-      const i = list.indexOf(this.cur);
+      const list = this.slotList();
+      const i = Math.max(0, list.indexOf(this.cur));
       this.switchTo(list[(i + (input.mouse.wheel > 0 ? 1 : list.length - 1)) % list.length]);
     }
     if (input.hit('KeyR')) this.startReload();
-    if (input.hit('KeyG')) this.throwGrenade(t);
-    if (input.hit('KeyV') || input.hit('KeyF')) this.melee(t);
+    if (input.hit('KeyG')) this.throwGrenade(t); // quick throw from any weapon
     if (input.hit('KeyE')) this.useAbility(clock);
     // firing
     const def = this.def;
+    if (def.item) {
+      // knife: hold LMB to keep swinging; grenade slot: click to throw
+      if (t < this.switchUntil) return;
+      if (def.item === 'melee' && input.mouse.l) this.melee(t);
+      else if (def.item === 'throw' && input.mouse.lPressed) this.throwGrenade(t);
+      return;
+    }
     const st = this.inv.w[this.cur];
     if (!st) { this.switchTo('rifle', true); return; }
     if (def.spinup) {
       this.spin = input.mouse.l ? Math.min(1, this.spin + game.frameDt / def.spinup) : Math.max(0, this.spin - game.frameDt * 2);
       if (input.mouse.lPressed) sfx.play('spin');
     }
-    if (t < this.switchUntil || this.meleeT > 0.25) return;
+    if (t < this.switchUntil) return;
     if (t - (this.lastSprintT || -9) < 0.2) return; // sprint-to-fire delay: stop running before you can shoot
     const want = def.auto ? input.mouse.l : input.mouse.lPressed || (input.mouse.l && t - this.lastShot > def.interval + 0.15 && def.id !== 'sniper');
     if (!want) return;
@@ -463,6 +476,7 @@ export class LocalPlayer {
     const o = this.eyePos(), d = this.viewDir();
     this.game.net.emit('gr', { o: [o.x, o.y, o.z], d: [d.x, d.y, d.z] });
     sfx.play('grenadeThrow');
+    if (this.inv.gr <= 0 && this.cur === 'grenade') setTimeout(() => { if (this.cur === 'grenade' && this.inv.gr <= 0) this.switchTo(WEAPONS[this.lastWeapon] && this.has(this.lastWeapon) ? this.lastWeapon : 'rifle'); }, 400);
   }
 
   melee(t) {
@@ -523,9 +537,13 @@ export class LocalPlayer {
   updateViewmodel(dt, clock) {
     const t = performance.now() / 1000;
     const def = this.def;
+    // melee skin changed (lobby / pause menu) while the knife is out: rebuild it
+    if (this.cur === 'knife' && this.vmId === 'knife' && (this.game.roster.get(this.game.meId)?.cos?.melee || 'knife') !== this.vmSkin) this.setViewWeapon('knife');
     const hip = new THREE.Vector3(0.18, -0.19, -0.4);
     if (def.id === 'rocket') hip.set(0.24, -0.2, -0.35);
     if (def.id === 'minigun') hip.set(0.22, -0.26, -0.38);
+    if (def.id === 'knife') hip.set(0.26, -0.26, -0.44);
+    if (def.id === 'grenade') hip.set(0.27, -0.25, -0.5);
     // ADS: put the weapon's sight point exactly on the screen centre at its eye-relief distance
     const sight = this.vmWeapon.userData.sight;
     const S = this.vmHolder.scale.x;
@@ -545,7 +563,12 @@ export class LocalPlayer {
     }
     const sw = Math.max(0, this.switchUntil - t) / 0.32;
     p.y -= sw * 0.35; rx -= sw * 0.6;
-    if (this.meleeT > 0) { const e = Math.sin((1 - this.meleeT / 0.4) * Math.PI); p.z -= e * 0.25; p.x -= e * 0.12; rz += e * 0.8; ry -= e * 0.4; }
+    if (this.meleeT > 0) {
+      const k = 1 - this.meleeT / 0.4, e = Math.sin(k * Math.PI);
+      // knife/bat: a diagonal slash from upper right across to lower left
+      if (def.item === 'melee') { p.x -= e * 0.26; p.y -= e * 0.06 - (1 - k) * e * 0.08; p.z -= e * 0.16; rz += e * 1.1; rx -= e * 0.5; ry += e * 0.5; }
+      else { p.z -= e * 0.25; p.x -= e * 0.12; rz += e * 0.8; ry -= e * 0.4; }
+    }
     if (this.throwT > 0) { const e = Math.sin((1 - this.throwT / 0.45) * Math.PI); p.y -= e * 0.3; rx -= e * 0.8; }
     this.vmHolder.position.copy(p);
     this.vmHolder.rotation.set(rx, ry, rz);

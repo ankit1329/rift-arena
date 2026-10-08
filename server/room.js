@@ -2,12 +2,13 @@
 import { World, makeBody, stepCharacter, raycastWorld, rayHitPlayer, hasLineOfSight, stepGrenade, groundAt } from '../shared/physics.js';
 import {
   MAX_PLAYERS, TICK_RATE, SNAPSHOT_RATE, RULES, MODES, DEFAULT_SETTINGS, SCORE, CHARACTERS, CHARACTER_IDS,
-  WEAPONS, GRENADE, MELEE, BARREL, LAVA, PICKUPS, clamp, lerp,
+  WEAPONS, ITEMS, HELD_IDS, GRENADE, MELEE, BARREL, LAVA, PICKUPS, clamp, lerp,
 } from '../shared/constants.js';
 import { PICKUP_SPOTS, SPAWNS, UPLINKS, TELEPORTERS, inLava } from '../shared/map.js';
 import { Bot } from './bot.js';
 import { sanitizeCosmetics, randomCosmetics } from '../shared/cosmetics.js';
 import { recordMatch } from './db.js';
+import { VoiceHub } from './voice.js';
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
 const BOT_NAMES = ['Bishop', 'Cipher', 'Nova', 'Rook', 'Jinx', 'Talon', 'Viper', 'Onyx', 'Hex', 'Ghost', 'Rogue', 'Sable', 'Kilo', 'Mako', 'Wraith', 'Zed'];
@@ -40,6 +41,7 @@ export class Room {
     this.lastSnap = 0;
     this.scoresDirty = true;
     this.lastScores = 0;
+    this.voice = new VoiceHub(this);
   }
 
   clock() { return now() - this.matchStart; }
@@ -102,6 +104,7 @@ export class Room {
     const p = this.players.get(id);
     if (!p) return;
     this.players.delete(id);
+    this.voice.leave(p);
     if (p.socket) p.socket.leave(this.channel);
     if (!silent) this.systemChat(`${p.name} left the room`);
     if (this.phase === 'playing' || this.phase === 'roundEnd') this.dropPowerWeapon(p);
@@ -305,6 +308,7 @@ export class Room {
     };
     p.power = null;
     p.cur = 'rifle';
+    p.hold = null; // 'knife' | 'grenade' while an item from the weapon list is out (p.cur stays the last gun)
     p.grenades = GRENADE.start;
     p.reloading = null;
     p.fx = { protect: this.clock() + RULES.spawnProtection };
@@ -326,7 +330,7 @@ export class Room {
     const w = {};
     for (const k in p.weapons) w[k] = { mag: p.weapons[k].mag, reserve: p.weapons[k].reserve === Infinity ? -1 : p.weapons[k].reserve };
     if (p.power) w[p.power.id] = { mag: p.power.mag, reserve: p.power.reserve };
-    this.send(p, 'inv', { w, cur: p.cur, gr: p.grenades });
+    this.send(p, 'inv', { w, cur: p.hold || p.cur, gr: p.grenades });
   }
 
   endRound(reason) {
@@ -480,7 +484,9 @@ export class Room {
   }
 
   switchWeapon(p, w) {
+    if (w === 'knife' || (w === 'grenade' && p.grenades > 0)) { if (p.hold !== w) { p.hold = w; p.reloading = null; } return; }
     if (!this.weaponState(p, w)) return;
+    p.hold = null;
     if (p.cur !== w) { p.reloading = null; p.cur = w; }
   }
 
@@ -488,7 +494,7 @@ export class Room {
   consumeShot(p, w) {
     if (!this.canAct(p)) return null;
     this.finishReload(p);
-    if (p.cur !== w) this.switchWeapon(p, w);
+    if (p.cur !== w || p.hold) this.switchWeapon(p, w);
     const def = WEAPONS[w];
     const st = this.weaponState(p, w);
     if (!def || !st) return null;
@@ -657,6 +663,7 @@ export class Room {
     if (now() - (p.lastGrenade || 0) < 0.8) return;
     p.lastGrenade = now();
     p.grenades--;
+    if (p.grenades <= 0 && p.hold === 'grenade') p.hold = null;
     const dl = Math.hypot(d[0], d[1], d[2]) || 1;
     const dir = [d[0] / dl, d[1] / dl + 0.15, d[2] / dl];
     const eye = [p.body.x, p.body.y + 1.5, p.body.z];
@@ -672,6 +679,7 @@ export class Room {
 
   melee(p, targetId) {
     if (!this.canAct(p)) return;
+    if (!p.bot && p.hold !== 'knife') return; // players melee with the knife out (slot 4)
     const t = now();
     if (t - p.lastMelee < MELEE.interval * 0.8) return;
     p.lastMelee = t;
@@ -687,6 +695,29 @@ export class Room {
     const back = (dx * tfx + dz * tfz) / (d || 1) > 0.5;
     const dmg = MELEE.dmg * (back ? MELEE.backstabMul : 1);
     this.applyDamage(target, dmg, p, { weapon: 'melee', head: false, back });
+  }
+
+  // Ping: relayed to teammates only (in Free For All only the pinger sees it). Enemy pings are re-checked
+  // against line of sight, so a modified client can't use them to reveal players through walls.
+  ping(p, m) {
+    if (this.phase !== 'playing' || !p.alive || !m || typeof m !== 'object') return;
+    const t = now();
+    if (t - (p.lastPing || 0) < 0.3) return;
+    if (t - (p.pingWin || 0) > 4) { p.pingWin = t; p.pingN = 0; }
+    if (++p.pingN > 6) return;
+    p.lastPing = t;
+    const num = (v) => (Number.isFinite(+v) && Math.abs(+v) < 400 ? r2(+v) : null);
+    let out = { id: p.id, k: 'l', x: num(m.x), y: num(m.y), z: num(m.z) };
+    if (out.x === null || out.y === null || out.z === null) return;
+    if (m.k === 'e') {
+      const tg = this.players.get(m.t | 0);
+      const ex = p.body.x, ey = p.body.y + 1.6, ez = p.body.z;
+      const seen = tg && tg.alive && this.enemies(p, tg) && !(tg.fx.cloak > this.clock())
+        && [1.6, 1.1, 0.5].some((h) => hasLineOfSight(this.world, ex, ey, ez, tg.body.x, tg.body.y + h, tg.body.z));
+      if (!seen) return; // not actually visible: drop it (the pinger's own marker already shows)
+      out = { id: p.id, k: 'e', t: tg.id, c: tg.character, x: r2(tg.body.x), y: r2(tg.body.y), z: r2(tg.body.z) };
+    } else if (m.k === 'i' && typeof m.w === 'string' && Object.hasOwn(PICKUPS, m.w)) { out.k = 'i'; out.w = m.w; }
+    for (const o of this.players.values()) if (o !== p && this.sameTeam(p, o)) this.send(o, 'ping', out);
   }
 
   useAbility(p) {
@@ -882,7 +913,7 @@ export class Room {
     const [cmd, ...a] = args;
     const c = this.clock();
     if (cmd === 'tp') { const [x, y, z] = a.map(Number); Object.assign(p.body, { x, y, z, vx: 0, vy: 0, vz: 0 }); this.send(p, 'pos', { x, y, z }); p.allowMoveUntil = now() + 1; }
-    else if (cmd === 'give' && WEAPONS[a[0]]) { const w = WEAPONS[a[0]]; p.power = { id: a[0], mag: w.mag, reserve: w.reserve }; p.cur = a[0]; this.sendInv(p); }
+    else if (cmd === 'give' && WEAPONS[a[0]]) { const w = WEAPONS[a[0]]; p.power = { id: a[0], mag: w.mag, reserve: w.reserve }; p.cur = a[0]; p.hold = null; this.sendInv(p); }
     else if (cmd === 'hp') p.hp = +a[0] || p.maxHp;
     else if (cmd === 'fx') p.fx[a[0]] = c + 20;
     else if (cmd === 'time') this.endsAt = c + (+a[0] || 10);
@@ -928,7 +959,7 @@ export class Room {
     const fl = s.fl | 0;
     b.crouch = !!(fl & 1); b.onGround = !!(fl & 2); b.slideT = fl & 4 ? 0.1 : 0; p.spinning = !!(fl & 8); b.sprinting = !!(fl & 16);
     if (fl & 32) p.lavaTouch = true;
-    if (s.w && this.weaponState(p, s.w)) this.switchWeapon(p, s.w);
+    if (s.w && (ITEMS[s.w] || this.weaponState(p, s.w))) this.switchWeapon(p, s.w);
     p.lastState = t;
     if (p.leapAt && b.onGround && t - p.leapAt > 0.4) this.slam(p);
     if (p.leapAt && t - p.leapAt > 4) p.leapAt = 0;
@@ -937,6 +968,7 @@ export class Room {
   // ---------------- simulation ----------------
   tick(dt) {
     const t = now();
+    this.voice.tick(dt);
     if (this.phase === 'lobby') return;
     if (this.phase === 'countdown') {
       if (t >= this.phaseEnd) this.startMatch();
@@ -1045,7 +1077,7 @@ export class Room {
       } else {
         this.dropPowerWeapon(p);
         p.power = { id: d.w, mag: d.mag, reserve: d.reserve };
-        p.cur = d.w;
+        p.cur = d.w; p.hold = null;
         p.reloading = null;
       }
       this.drops.splice(i, 1);
@@ -1085,7 +1117,7 @@ export class Room {
           } else {
             this.dropPowerWeapon(p);
             p.power = { id: def.weapon, mag: w.mag, reserve: w.reserve };
-            p.cur = def.weapon;
+            p.cur = def.weapon; p.hold = null;
             p.reloading = null;
           }
           this.sendInv(p);
@@ -1200,7 +1232,7 @@ export class Room {
       if (p.reloading) fl |= 1024;
       if (b.sprinting) fl |= 2048;
       if (p.fx.scan > c) fl |= 4096;
-      pl.push([p.id, r2(b.x), r2(b.y), r2(b.z), Math.round(p.yaw * 1000) / 1000, Math.round(p.pitch * 1000) / 1000, fl, WEAPON_IDS.indexOf(p.cur), Math.ceil(p.hp)]);
+      pl.push([p.id, r2(b.x), r2(b.y), r2(b.z), Math.round(p.yaw * 1000) / 1000, Math.round(p.pitch * 1000) / 1000, fl, HELD_IDS.indexOf(p.hold || p.cur), Math.ceil(p.hp)]);
     }
     const pr = this.projectiles.map((q) => [q.id, q.kind === 'rocket' ? 0 : 1, r2(q.x), r2(q.y), r2(q.z), q.owner]);
     const base = { t: r2(c), p: pl, pr, u: this.uplinkState(), ts: this.isTeams() ? this.teamScores() : null };

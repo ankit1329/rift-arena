@@ -127,6 +127,11 @@ class Sfx {
       case 'beep': T({ f: 880, dur: 0.12, vol: 0.25 }); break;
       case 'go': T({ f: 1320, dur: 0.35, vol: 0.3 }); T({ f: 660, dur: 0.35, vol: 0.2 }); break;
       case 'chat': T({ f: 1200, dur: 0.05, vol: 0.08 }); break;
+      case 'ping': T({ f: 1250, dur: 0.08, vol: 0.16 }); T({ f: 1870, dur: 0.14, vol: 0.14, at: 0.07 }); break;
+      case 'pingEnemy': T({ type: 'square', f: 1480, dur: 0.07, vol: 0.1 }); T({ type: 'square', f: 1480, dur: 0.07, vol: 0.1, at: 0.11 }); T({ f: 990, dur: 0.16, vol: 0.12, at: 0.2 }); break;
+      // push-to-talk key press / release: short headset clicks
+      case 'radioOn': N({ f: 2500, q: 4, dur: 0.04, vol: 0.18 }); T({ type: 'square', f: 1750, dur: 0.05, vol: 0.05, at: 0.02 }); break;
+      case 'radioOff': N({ f: 1800, q: 4, dur: 0.05, vol: 0.14 }); T({ type: 'square', f: 1200, dur: 0.04, vol: 0.04, at: 0.015 }); break;
       case 'uplink': T({ f: 600, dur: 0.15, vol: 0.18 }); T({ f: 900, dur: 0.25, vol: 0.18, at: 0.1 }); break;
       case 'medal': T({ type: 'triangle', f: 990, dur: 0.12, vol: 0.18 }); T({ type: 'triangle', f: 1480, dur: 0.2, vol: 0.18, at: 0.08 }); break;
       case 'spin': T({ type: 'sawtooth', f: 60, f1: 220, dur: 0.45, vol: 0.08 }); break;

@@ -205,19 +205,22 @@ export function buildCharacter(charId, opts = {}) {
   const faceAnchor = new THREE.Group(); faceAnchor.position.set(0, 0.03, -0.18); head.add(faceAnchor);
   const backAnchor = new THREE.Group(); backAnchor.position.set(0, 0.42, 0.34); torso.add(backAnchor);
   const buddyAnchor = new THREE.Group(); buddyAnchor.position.set(0.62, 1.9, 0.25); root.add(buddyAnchor);
-  Object.assign(model, { root, hips, torso, head, arms, legs, mount, anchors: { hat: hatAnchor, face: faceAnchor, back: backAnchor, buddy: buddyAnchor } });
+  Object.assign(model, { root, hips, torso, head, arms, legs, mount, tint: ch.color, anchors: { hat: hatAnchor, face: faceAnchor, back: backAnchor, buddy: buddyAnchor } });
   applyCosmetics(model, ch, opts.cosmetics);
   setHeldWeapon(model, 'rifle');
   return model;
 }
 
 export function setHeldWeapon(model, id) {
-  if (model.weaponId === id) return;
-  if (model.weapon) model.mount.remove(model.weapon);
-  model.weapon = buildWeapon(id, false);
+  const skin = model.cosmetics?.melee || 'knife';
+  const key = id === 'knife' ? id + ':' + skin : id;
+  if (model.weaponId === key) return;
+  if (model.weapon) { model.mount.remove(model.weapon); disposeObject(model.weapon); }
+  model.weapon = buildWeapon(id, false, { skin, tint: model.tint });
   model.weapon.scale.setScalar(0.85);
+  if (id === 'knife') model.weapon.rotation.x = 0.55; // melee held tip-up
   model.mount.add(model.weapon);
-  model.weaponId = id;
+  model.weaponId = key;
 }
 
 // ---------------- cosmetics ----------------
@@ -527,7 +530,119 @@ function wm(key, color, opts = {}) {
   if (!wmats[key]) { wmats[key] = std({ color, roughness: 0.4, metalness: 0.6, ...opts }); wmats[key].userData.shared = true; }
   return wmats[key];
 }
-export function buildWeapon(id, viewmodel = true) {
+// Melee skins. All are built along -z from the grip (origin) and kept 0.42-0.56 long, so every skin reads
+// as the same-size tool; damage/reach come from MELEE, never from the model. `tint` is the wielder's colour.
+function buildMelee(skin, viewmodel, tint = 0x7df9ff) {
+  const g = new THREE.Group();
+  const sh = (m) => { m.castShadow = !viewmodel; return m; };
+  const M = (key, color, o = {}) => wm('ml_' + key, color, { metalness: 0.1, roughness: 0.7, ...o });
+  const wood = M('wood', 0xb07a45), darkWood = M('dwood', 0x6b4426), steel = M('steel', 0xc9d1de, { metalness: 0.9, roughness: 0.22 });
+  const iron = M('iron', 0x4a4f58, { metalness: 0.8, roughness: 0.45 }), black = M('black', 0x15171c, { roughness: 0.6 });
+  const tape = wm('ml_tape' + tint + (viewmodel ? 'v' : ''), tint, { metalness: 0.1, roughness: 0.55 }); // grip in the operative's colour
+  const R = (w, h, d, mat, x, y, z, r = 0.01, rot) => sh(mesh(rbox(w, h, d, r), mat, x, y, z, g, rot));
+  const Z = (r1, r2, len, mat, x, y, z, seg = 12) => sh(mesh(cylGeo(r1, r2, len, seg), mat, x, y, z, g, [Math.PI / 2, 0, 0]));
+  const S = (r, mat, x, y, z, sc) => sh(mesh(sphGeo(r, 12, 10), mat, x, y, z, g, null, sc));
+  const grip = (len = 0.12, r = 0.017) => Z(r, r, len, tape, 0, 0, 0.0);
+  switch (skin) {
+    case 'bat':
+      grip(); Z(0.02, 0.02, 0.012, darkWood, 0, 0, 0.066);
+      Z(0.042, 0.019, 0.42, wood, 0, 0, -0.26, 14); S(0.042, wood, 0, 0, -0.47, [1, 1, 0.5]);
+      break;
+    case 'barbbat': {
+      grip(); Z(0.04, 0.019, 0.42, iron, 0, 0, -0.26, 10); S(0.04, iron, 0, 0, -0.47, [1, 1, 0.5]);
+      // barbed wire loops + spikes
+      for (let k = 0; k < 4; k++) sh(mesh(torGeo(0.04, 0.004, 4, 12), steel, 0, 0, -0.2 - k * 0.07, g, [0, 0, k * 0.7]));
+      for (let k = 0; k < 7; k++) { const a = k * 2.4; R(0.008, 0.035, 0.008, steel, Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.17 - k * 0.045, 0.002, [0, 0, a - Math.PI / 2]); }
+      break;
+    }
+    case 'cricket':
+      Z(0.016, 0.016, 0.16, tape, 0, 0, 0.02);
+      R(0.085, 0.03, 0.36, wood, 0, 0, -0.24, 0.012); R(0.05, 0.024, 0.34, M('willow', 0xd8b07a), 0, 0.012, -0.24, 0.01);
+      break;
+    case 'pan':
+      grip(0.2, 0.014); Z(0.015, 0.015, 0.02, iron, 0, 0, -0.11);
+      sh(mesh(cylGeo(0.13, 0.11, 0.035, 20), black, 0, 0, -0.24, g));
+      sh(mesh(cylGeo(0.115, 0.115, 0.006, 20), M('panin', 0x30333a, { metalness: 0.6, roughness: 0.3 }), 0, 0.016, -0.24, g));
+      break;
+    case 'fish': {
+      const scales = M('fish', 0x7fa8a0, { metalness: 0.35, roughness: 0.25 }), belly = M('belly', 0xe6e0c8, { roughness: 0.4 });
+      grip(0.06); S(0.06, scales, 0, 0, -0.24, [0.55, 0.85, 3.3]); S(0.045, belly, 0, -0.018, -0.24, [0.5, 0.6, 3]);
+      R(0.008, 0.09, 0.07, scales, 0, 0, -0.03, 0.004); // tail (by the grip)
+      S(0.012, M('eye', 0xffffff), 0.026, 0.02, -0.41); S(0.006, black, 0.032, 0.022, -0.415);
+      R(0.004, 0.05, 0.12, scales, 0, 0.05, -0.22, 0.002); // dorsal fin
+      break;
+    }
+    case 'chicken': {
+      const rub = M('rubber', 0xffe14d, { roughness: 0.5 }), red = M('comb', 0xff3d3d, { roughness: 0.5 }), orange = M('beak', 0xff8a1f);
+      for (const s of [-1, 1]) Z(0.009, 0.009, 0.08, orange, s * 0.015, 0, 0.02, 6); // legs as the handle
+      S(0.055, rub, 0, 0, -0.1, [0.9, 0.9, 1.4]);
+      Z(0.022, 0.03, 0.2, rub, 0, 0, -0.27, 10); S(0.04, rub, 0, 0.01, -0.4);
+      R(0.008, 0.04, 0.05, red, 0, 0.055, -0.4, 0.004); sh(mesh(coneGeo(0.016, 0.05, 8), orange, 0, 0.005, -0.45, g, [-Math.PI / 2, 0, 0]));
+      for (const s of [-1, 1]) S(0.008, black, s * 0.026, 0.025, -0.41);
+      break;
+    }
+    case 'plunger':
+      Z(0.014, 0.014, 0.4, M('handle', 0xc58a4a), 0, 0, -0.14);
+      sh(mesh(cached('plungerCup', () => new THREE.SphereGeometry(0.08, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)), M('cup', 0xc4152b, { roughness: 0.45, side: THREE.DoubleSide }), 0, 0, -0.38, g, [Math.PI / 2, 0, 0], [1, 1, 0.75]));
+      Z(0.016, 0.016, 0.08, tape, 0, 0, 0.02);
+      break;
+    case 'baguette': {
+      const crust = M('crust', 0xd4974a), crumb = M('crumb', 0xf0d9a8);
+      S(0.045, crust, 0, 0, -0.2, [0.85, 0.75, 6]);
+      for (let k = 0; k < 4; k++) R(0.03, 0.006, 0.045, crumb, 0, 0.033, -0.07 - k * 0.09, 0.003, [0, 0.5, 0]);
+      Z(0.042, 0.042, 0.06, M('paper', 0xe8e2d0), 0, 0, 0.0); // paper sleeve as the grip
+      break;
+    }
+    case 'lollipop': {
+      Z(0.011, 0.011, 0.36, M('stick', 0xf4f6fb), 0, 0, -0.13);
+      const disc = new THREE.Group(); disc.position.set(0, 0, -0.38); g.add(disc);
+      const cols = [0xff4d8d, 0xffffff, tint];
+      for (let k = 0; k < 3; k++) sh(mesh(torGeo(0.03 + k * 0.032, 0.017, 8, 20), M('candy' + cols[k], cols[k], { roughness: 0.25 }), 0, 0, 0, disc));
+      S(0.02, M('candyc', 0xff4d8d, { roughness: 0.25 }), 0, 0, -0.38);
+      disc.rotation.y = Math.PI / 2;
+      break;
+    }
+    case 'hammer': {
+      const red = M('toyred', 0xff3d4a, { roughness: 0.45 }), yel = M('toyyel', 0xffd23d, { roughness: 0.45 });
+      Z(0.02, 0.02, 0.36, yel, 0, 0, -0.12);
+      sh(mesh(cylGeo(0.065, 0.065, 0.2, 16), red, 0, 0, -0.36, g, [0, 0, Math.PI / 2]));
+      for (const s of [-1, 1]) sh(mesh(cylGeo(0.07, 0.07, 0.02, 16), yel, s * 0.1, 0, -0.36, g, [0, 0, Math.PI / 2]));
+      break;
+    }
+    default: { // combat knife
+      grip(0.11, 0.018);
+      for (const z of [-0.06, 0.06]) R(0.044, 0.044, 0.012, black, 0, 0, z, 0.004);
+      R(0.09, 0.022, 0.016, iron, 0, 0, -0.07, 0.004); // guard
+      R(0.008, 0.05, 0.26, steel, 0, 0.004, -0.2, 0.004); // blade
+      sh(mesh(coneGeo(0.025, 0.06, 4), steel, 0, 0.004, -0.355, g, [-Math.PI / 2, Math.PI / 4, 0], [0.32, 1, 1]));
+      R(0.009, 0.006, 0.22, wm('ml_edge' + tint, tint, { emissive: tint, emissiveIntensity: viewmodel ? 0.5 : 1.6 }), 0, -0.02, -0.2, 0.002);
+    }
+  }
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.4); g.add(muzzle);
+  g.userData.muzzle = muzzle;
+  g.userData.sight = { ret: 'none' };
+  g.userData.melee = true;
+  return g;
+}
+
+function buildGrenadeModel(viewmodel) {
+  const g = new THREE.Group();
+  const sh = (m) => { m.castShadow = !viewmodel; return m; };
+  const body = wm('gren', 0x3b4a3a, { roughness: 0.6, metalness: 0.3 }), metal = wm('light', 0x9aa3b8, { metalness: 0.85, roughness: 0.28 });
+  const glow = wm('grenglow' + (viewmodel ? 'v' : ''), 0xff7a2a, { emissive: 0xff7a2a, emissiveIntensity: viewmodel ? 0.8 : 2.2 });
+  sh(mesh(sphGeo(0.06, 16, 12), body, 0, 0, -0.02, g, null, [1, 1.15, 1]));
+  for (let k = 0; k < 3; k++) sh(mesh(torGeo(0.061, 0.004, 4, 20), glow, 0, -0.03 + k * 0.03, -0.02, g, [Math.PI / 2, 0, 0]));
+  sh(mesh(cylGeo(0.022, 0.026, 0.04, 10), metal, 0, 0.08, -0.02, g));
+  sh(mesh(rbox(0.016, 0.1, 0.02, 0.004), metal, 0.03, 0.05, -0.02, g, [0, 0, -0.25])); // spoon
+  sh(mesh(torGeo(0.016, 0.003, 4, 12), metal, -0.03, 0.09, -0.02, g, [0, Math.PI / 2, 0])); // pin ring
+  const muzzle = new THREE.Object3D(); g.add(muzzle);
+  g.userData.muzzle = muzzle; g.userData.sight = { ret: 'none' };
+  return g;
+}
+
+export function buildWeapon(id, viewmodel = true, opts = {}) {
+  if (id === 'knife') return buildMelee(opts.skin, viewmodel, opts.tint);
+  if (id === 'grenade') return buildGrenadeModel(viewmodel);
   const def = WEAPONS[id] || WEAPONS.rifle;
   const g = new THREE.Group();
   const body = wm('body', 0x2c3446, { roughness: 0.45 }), dark = wm('dark', 0x14181f, { roughness: 0.6 });

@@ -1,5 +1,5 @@
 // DOM heads-up display.
-import { CHARACTERS, WEAPONS, MODES, PICKUPS } from '/shared/constants.js';
+import { CHARACTERS, WEAPONS, ITEMS, MODES, PICKUPS } from '/shared/constants.js';
 import { weaponIcon } from './icons.js';
 import { SOLIDS, UPLINKS, terrainHeight, LAVA_RECT, ICE_RECT, PICKUP_SPOTS, BOUND } from '/shared/map.js';
 
@@ -11,7 +11,7 @@ const ABICONS = { fortify: '⬢', cloak: '◌', blink: '⚡', leap: '⇮', heal:
 const TIPS = [
   'Hold Shift to sprint, then press C to slide.', 'Rockets can launch you higher - and push enemies into lava.',
   'The Hellstorm minigun on top of the Citadel shreds everything.', 'Headshots deal much more damage.',
-  'Hold the Uplink zone alone to earn points every second.', 'Backstab with V for double melee damage.',
+  'Hold the Uplink zone alone to earn points every second.', 'Backstab with F for double melee damage.', 'Hold U to talk to your team, V to talk to anyone nearby.',
   'Shoot red barrels when enemies are nearby.', 'Teleporters in the corners link opposite sides of the map.',
   'Overcharge doubles your damage for 15 seconds.', 'Health regenerates to 50% when out of combat.',
   'Grenades bounce - use walls to bank them around corners.', 'Mega Health can push you to 200 HP.',
@@ -72,28 +72,31 @@ export class Hud {
     this.set('abr', this.el.ability, 'className', left > 0 ? '' : 'ready');
   }
 
-  weapon(cur, inv, reloading, reloadFrac) {
-    const def = WEAPONS[cur];
+  weapon(cur, inv, reloading, meleeName = 'Knife') {
+    const item = ITEMS[cur];
+    const def = WEAPONS[cur] || item;
     const st = inv.w[cur];
-    if (!def || !st) return;
-    this.set('wn', this.el['weapon-name'], 'textContent', reloading ? 'Reloading…' : def.name);
-    this.set('am', this.el['ammo-mag'], 'textContent', String(st.mag));
-    this.set('amc', this.el['ammo-mag'], 'className', st.mag <= Math.ceil(def.mag * 0.25) ? 'low' : '');
-    this.set('ar', this.el['ammo-res'], 'textContent', st.reserve < 0 ? '/ ∞' : `/ ${st.reserve}`);
+    if (!def || (!item && !st)) return;
+    this.set('wn', this.el['weapon-name'], 'textContent', reloading ? 'Reloading…' : cur === 'knife' ? meleeName : def.name);
+    this.set('am', this.el['ammo-mag'], 'textContent', item ? (cur === 'grenade' ? String(inv.gr) : '∞') : String(st.mag));
+    this.set('amc', this.el['ammo-mag'], 'className', !item && st.mag <= Math.ceil(def.mag * 0.25) ? 'low' : '');
+    this.set('ar', this.el['ammo-res'], 'textContent', item ? '' : st.reserve < 0 ? '/ ∞' : `/ ${st.reserve}`);
     const power = Object.keys(inv.w).find((k) => k !== 'rifle' && k !== 'pistol');
-    const slotKey = `${cur}|${power}|${inv.w.rifle?.mag}|${inv.w.pistol?.mag}|${power ? inv.w[power].mag : ''}`;
+    const slotKey = `${cur}|${power}|${inv.w.rifle?.mag}|${inv.w.pistol?.mag}|${power ? inv.w[power].mag : ''}|${inv.gr}`;
     if (this.cache.slots !== slotKey) {
       this.cache.slots = slotKey;
-      const slot = (n, id) => id ? `<div class="slot ${cur === id ? 'on' : ''}"><i>${n}</i>${weaponIcon(id, 'sicon')}<b>${inv.w[id].mag}</b></div>` : `<div class="slot empty"><i>${n}</i>—</div>`;
-      this.el.slots.innerHTML = slot(1, 'rifle') + slot(2, 'pistol') + slot(3, power);
+      // 1 rifle · 2 sidearm · 3 picked-up weapon · 4 knife · 5 grenade (only while you have one)
+      const slot = (n, id, icon, count) => id ? `<div class="slot ${cur === id ? 'on' : ''}"><i>${n}</i>${weaponIcon(icon || id, 'sicon')}<b>${count}</b></div>` : `<div class="slot empty"><i>${n}</i>—</div>`;
+      this.el.slots.innerHTML = slot(1, 'rifle', null, inv.w.rifle?.mag) + slot(2, 'pistol', null, inv.w.pistol?.mag) + slot(3, power, null, power ? inv.w[power].mag : '')
+        + slot(4, 'knife', 'melee', '') + (inv.gr > 0 ? slot(5, 'grenade', 'grenade', inv.gr) : '');
     }
     this.set('gr', this.el.grenades, 'innerHTML', `G · Frag <b>${'●'.repeat(inv.gr)}${'○'.repeat(Math.max(0, 4 - inv.gr))}</b>`);
   }
 
-  crosshair(spreadPx, onEnemy, hidden) {
-    this.set('chg', this.el.crosshair.style, '--gap', '');
-    this.el.crosshair.style.setProperty('--gap', Math.round(5 + spreadPx) + 'px');
-    this.set('chc', this.el.crosshair, 'className', (onEnemy ? 'enemy ' : '') + (hidden ? 'hidden-x' : ''));
+  crosshair(spreadPx, onEnemy, hidden, style = 'classic') {
+    const gap = Math.round(5 + spreadPx) + 'px';
+    if (this.cache.chg !== gap) { this.cache.chg = gap; this.el.crosshair.style.setProperty('--gap', gap); }
+    this.set('chc', this.el.crosshair, 'className', `xh cs-${style}` + (onEnemy ? ' enemy' : '') + (hidden ? ' hidden-x' : ''));
   }
 
   adsReticle(type, color, onEnemy) {
@@ -167,6 +170,16 @@ export class Hud {
     const div = document.createElement('div');
     div.className = 'kf info';
     div.textContent = text;
+    this.el.killfeed.prepend(div);
+    while (this.el.killfeed.children.length > 6) this.el.killfeed.lastChild.remove();
+    setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 600); }, 4500);
+  }
+  // Ping callouts: a coloured line in the feed ("Ana: Enemy Phantom spotted").
+  pingCallout(who, text, color) {
+    const div = document.createElement('div');
+    div.className = 'kf info pingline';
+    div.style.setProperty('--c', color);
+    div.innerHTML = `<i></i><b>${esc(who)}</b> ${esc(text)}`;
     this.el.killfeed.prepend(div);
     while (this.el.killfeed.children.length > 6) this.el.killfeed.lastChild.remove();
     setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 600); }, 4500);
@@ -315,7 +328,7 @@ export class Hud {
     }
     return c;
   }
-  minimap(me, others, uplink, uplinkColor, pickups) {
+  minimap(me, others, uplink, uplinkColor, pickups, pings = []) {
     const g = this.mm, S = 220, k = S / (BOUND * 2);
     g.clearRect(0, 0, S, S);
     g.globalAlpha = 0.92;
@@ -339,6 +352,12 @@ export class Hud {
       g.fillStyle = o.color;
       g.beginPath(); g.arc(x, y, o.ping ? 3.5 : 3, 0, 7); g.fill();
       if (o.ping) { g.strokeStyle = o.color; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 3 + o.ping * 6, 0, 7); g.globalAlpha = 1 - o.ping; g.stroke(); g.globalAlpha = 1; }
+    }
+    for (const q of pings) {
+      const [x, y] = P(q.x, q.z);
+      g.strokeStyle = q.color; g.fillStyle = q.color; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 5, y); g.lineTo(x, y + 5); g.lineTo(x - 5, y); g.closePath(); g.stroke();
+      if (q.age < 1.2) { g.globalAlpha = 1 - q.age / 1.2; g.beginPath(); g.arc(x, y, 5 + q.age * 12, 0, 7); g.stroke(); g.globalAlpha = 1; }
     }
     if (me) {
       const [x, y] = P(me.x, me.z);

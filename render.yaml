@@ -15,3 +15,20 @@ services:
         sync: false
       - key: MONGODB_DB
         value: rift_arena
+      # Voice chat relay (optional): a static TURN server (e.g. ExpressTURN free) ...
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
+      # ... or Metered ...
+      - key: METERED_DOMAIN
+        sync: false
+      - key: METERED_SECRET_KEY
+        sync: false
+      # ... or Cloudflare Realtime TURN
+      - key: TURN_KEY_ID
+        sync: false
+      - key: TURN_KEY_API_TOKEN
+        sync: false

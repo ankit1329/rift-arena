@@ -533,7 +533,7 @@ export class WorldView {
     glow.scale.setScalar(2); glow.position.y = 0.7; g.add(glow);
     g.position.set(d.x, d.y, d.z);
     this.root.add(g);
-    this.drops.set(d.id, { g, model, born: this.time });
+    this.drops.set(d.id, { g, model, born: this.time, w: d.w });
   }
   removeDrop(id) {
     const d = this.drops.get(id);

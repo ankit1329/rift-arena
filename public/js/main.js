@@ -7,6 +7,7 @@ import { COSMETICS, COSMETIC_SLOTS, sanitizeCosmetics, randomCosmetics } from '/
 import { store, save } from './storage.js';
 import { sfx, announcer } from './audio.js';
 import { esc, hex } from './game/hud.js';
+import { Voice, RESERVED_KEYS, keyLabel } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 // Game server origin: same origin by default; set window.RIFT_SERVER (public/config.js) to use a separate server.
@@ -36,6 +37,79 @@ const unlockAudio = () => sfx.init();
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
 
+// ---------------- voice chat ----------------
+const voice = new Voice(socket, {
+  toast,
+  posOf: (id) => { const r = game?.players.get(id); return r && r.alive && r.state.y > -50 ? [r.state.x, r.state.y + 1.6, r.state.z] : null; },
+  isTeams: () => !!(lobby && MODES[lobby.settings.mode]?.teams),
+  typing: () => !!game?.hud.chatOpen,
+  onChange: () => renderVoice(),
+});
+const nameOf = (id) => lobby?.players.find((p) => p.id === id);
+function voiceColor(p) {
+  if (!p) return '#7df9ff';
+  if (lobby && MODES[lobby.settings.mode]?.teams && p.team) return p.team === 'red' ? '#ff6b78' : '#6ba6ff';
+  return hex(CHARACTERS[p.character]?.color ?? 0x7df9ff);
+}
+function renderVoice() {
+  const st = voice.status();
+  // in-match speaking list
+  const hud = $('voice-hud');
+  const items = [];
+  if (st.me) items.push(`<div class="vh me ${st.me & 1 ? '' : 'near'}"><i></i>YOU <small>${st.me & 1 ? 'TEAM' : 'NEARBY'}${st.mic ? '' : ' · NO MIC'}</small></div>`);
+  for (const t of st.list) {
+    if (t.muted) continue;
+    const p = nameOf(t.id);
+    items.push(`<div class="vh ${t.mode}" style="--c:${voiceColor(p)}"><i></i>${esc(p?.name ?? 'Player')} <small>${t.mode === 'r' ? 'TEAM' : t.mode === '3' ? 'NEARBY' : 'VOICE'}</small></div>`);
+  }
+  hud.innerHTML = items.join('');
+  hud.classList.toggle('on', inMatch && items.length > 0);
+  // lobby rows: talking glow + mute buttons for players on voice
+  document.querySelectorAll('#player-list .pl-row[data-id]').forEach((row) => {
+    const id = +row.dataset.id;
+    row.classList.toggle('talking', !!voice.talking[id] || (id === me.id && !!st.me));
+    const b = row.querySelector('.vc');
+    if (b) {
+      row.querySelector('.vcw').classList.toggle('hidden', !voice.peers.has(id));
+      b.classList.toggle('off', voice.muted.has(id));
+      b.textContent = voice.muted.has(id) ? '🔇' : '🔊';
+      b.title = voice.muted.has(id) ? 'Unmute voice' : 'Mute voice';
+    }
+  });
+  // pause list: only re-render when the set of players changes, so a slider being dragged isn't rebuilt
+  const pk = voice.peerIds().join(',') + '|' + [...voice.muted].join(',');
+  if ($('pause').classList.contains('active') && pk !== renderVoice.pk) renderPauseVoice();
+  renderVoice.pk = pk;
+}
+function renderPauseVoice() {
+  const ids = voice.peerIds().filter((id) => nameOf(id));
+  $('pause-voice-wrap').classList.toggle('hidden', !ids.length);
+  $('pause-voice').innerHTML = ids.map((id) => `<div class="pv-row"><button class="btn ghost ${voice.muted.has(id) ? 'off' : ''}" data-id="${id}" title="Click to mute / unmute">${esc(nameOf(id).name)}</button><input type="range" min="0" max="2" step="0.05" value="${voice.volumeOf(id)}" data-id="${id}" title="Voice volume" /><output>${Math.round(voice.volumeOf(id) * 100)}%</output></div>`).join('');
+  $('pause-voice').querySelectorAll('button').forEach((b) => (b.onclick = () => voice.setMuted(+b.dataset.id, !voice.muted.has(+b.dataset.id))));
+  $('pause-voice').querySelectorAll('input').forEach((r) => (r.oninput = () => { voice.setPeerVolume(+r.dataset.id, +r.value); r.nextElementSibling.textContent = Math.round(+r.value * 100) + '%'; }));
+}
+function voiceKeyLabels() {
+  const s = store.settings, t = keyLabel(s.vcTeamKey), p = keyLabel(s.vcProxKey);
+  $('vc-ask-team').textContent = t; $('vc-ask-prox').textContent = p;
+  $('ctp-voice').textContent = `${t} team voice · ${p} nearby voice`;
+  $('howto-vc-team').textContent = `Hold ${t}`; $('howto-vc-prox').textContent = `Hold ${p}`;
+  $('bind-team').textContent = t; $('bind-prox').textContent = p;
+}
+// One-time microphone prompt, shown in the lobby; "Not now" leaves voice switchable in Settings.
+function maybeAskMic() {
+  const s = store.settings;
+  $('vc-ask').classList.toggle('hidden', !(s.vcOn && s.vcMic === null && voice.enabled));
+}
+$('vc-ask-yes').onclick = async () => {
+  $('vc-ask').classList.add('hidden');
+  if (await voice.setMicEnabled(true)) toast(`Mic ready - hold ${keyLabel(store.settings.vcTeamKey)} or ${keyLabel(store.settings.vcProxKey)} to talk`);
+};
+$('vc-ask-no').onclick = () => {
+  store.settings.vcMic = false; save();
+  $('vc-ask').classList.add('hidden');
+  toast('You can turn on your mic any time in Settings › Voice chat');
+};
+
 // ---------------- menu ----------------
 $('name-input').value = store.name;
 $('name-input').addEventListener('change', (e) => { store.name = e.target.value.trim().slice(0, 16) || store.name; e.target.value = store.name; save(); });
@@ -45,6 +119,8 @@ function joined(r) {
   me.id = r.id;
   history.replaceState(null, '', '?room=' + r.code);
   onLobby(r.lobby);
+  voice.enterRoom(r.id);
+  maybeAskMic();
   if (!inMatch) show('lobby'); // join-in-progress: match:start may arrive before this ack
 }
 $('btn-quick').onclick = () => { $('menu-status').textContent = 'Finding a match…'; socket.emit('room:quick', profile(), joined); };
@@ -88,7 +164,48 @@ function openSettings() {
   $('opt-quality').value = s.quality;
   $('opt-voicegender').value = s.voiceGender;
   $('opt-invert').checked = s.invert; $('opt-voice').checked = s.voice; $('opt-fps').checked = s.showFps; $('opt-toggleads').checked = s.toggleAds; $('opt-togglecrouch').checked = s.toggleCrouch; $('opt-autorun').checked = s.autoRun; $('opt-fullscreen').checked = s.fullscreen;
+  $('opt-crosshair').value = s.crosshair; previewCrosshair();
+  $('opt-vcon').checked = s.vcOn; $('opt-vcmic').checked = s.vcMic === true;
+  $('opt-vcvol').value = s.vcVol; $('opt-vcvol-v').textContent = Math.round(s.vcVol * 100);
+  voiceKeyLabels(); vcNote();
   overlay('modal-settings', true);
+}
+function vcNote(text, warn = false) {
+  const s = store.settings;
+  const n = $('vc-note');
+  if (!text) {
+    text = !voice.enabled && s.vcOn ? 'Voice chat is not supported in this browser.'
+      : s.vcMic === false ? 'Your microphone is off - you can still hear others. Tick "Use my microphone" to talk.'
+        : 'Team talk reaches your whole team. Proximity talk reaches anyone within about 30 m, enemies included. Headphones recommended.';
+  }
+  n.textContent = text;
+  n.classList.toggle('warn', warn);
+}
+$('opt-vcon').addEventListener('change', (e) => { voice.setEnabled(e.target.checked); maybeAskMic(); vcNote(); });
+$('opt-vcmic').addEventListener('change', async (e) => {
+  const ok = await voice.setMicEnabled(e.target.checked);
+  e.target.checked = ok;
+  maybeAskMic();
+  if (e.target.checked !== ok || !ok) vcNote(); else vcNote('Microphone ready.');
+});
+$('opt-vcvol').addEventListener('input', (e) => { store.settings.vcVol = +e.target.value; $('opt-vcvol-v').textContent = Math.round(+e.target.value * 100); voice.setVolume(+e.target.value); save(); });
+// Key binding: click, then press the key to use (Esc cancels).
+for (const [btn, key, other] of [['bind-team', 'vcTeamKey', 'vcProxKey'], ['bind-prox', 'vcProxKey', 'vcTeamKey']]) {
+  $(btn).addEventListener('click', () => {
+    if (voice.binding) return;
+    voice.binding = true;
+    $(btn).textContent = 'Press a key…'; $(btn).classList.add('listening');
+    const done = () => { voice.binding = false; removeEventListener('keydown', onKey, true); $(btn).classList.remove('listening'); voiceKeyLabels(); };
+    const onKey = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === 'Escape') { done(); vcNote(); return; }
+      if (RESERVED_KEYS.has(e.code)) { done(); vcNote(`${keyLabel(e.code)} is already used by the game - pick another key.`, true); return; }
+      if (e.code === store.settings[other]) { done(); vcNote(`${keyLabel(e.code)} is already your other talk key.`, true); return; }
+      store.settings[key] = e.code; save();
+      done(); vcNote(`${btn === 'bind-team' ? 'Team' : 'Proximity'} talk is now ${keyLabel(e.code)}.`);
+    };
+    addEventListener('keydown', onKey, true);
+  });
 }
 for (const [id, key, fmt] of opts) {
   $(id).addEventListener('input', (e) => {
@@ -98,6 +215,8 @@ for (const [id, key, fmt] of opts) {
 }
 for (const [id, key] of [['opt-invert', 'invert'], ['opt-voice', 'voice'], ['opt-fps', 'showFps'], ['opt-toggleads', 'toggleAds'], ['opt-togglecrouch', 'toggleCrouch'], ['opt-autorun', 'autoRun'], ['opt-fullscreen', 'fullscreen']]) $(id).addEventListener('change', (e) => { store.settings[key] = e.target.checked; save(); });
 $('opt-voicegender').addEventListener('change', (e) => { store.settings.voiceGender = e.target.value; save(); announcer.voice = announcer.pickVoice(); announcer.event('first_blood'); });
+function previewCrosshair() { $('xh-preview').className = 'xh cs-' + store.settings.crosshair; }
+$('opt-crosshair').addEventListener('change', (e) => { store.settings.crosshair = e.target.value; save(); previewCrosshair(); });
 $('opt-quality').addEventListener('change', (e) => {
   store.settings.quality = e.target.value; save();
   if (!inMatch) location.reload();
@@ -147,15 +266,15 @@ function renderCustomizer() {
     const list = COSMETICS[b.dataset.slot];
     const i = list.findIndex((x) => x.id === cos[b.dataset.slot]);
     cos[b.dataset.slot] = list[(i + +b.dataset.dir + list.length) % list.length].id;
-    setCos(cos);
+    setCos(cos, b.dataset.slot === 'melee' ? 'knife' : null);
   }));
   $('cz-rand').onclick = () => setCos(randomCosmetics());
 }
-function setCos(cos) {
+function setCos(cos, held = null) {
   store.cosmetics[store.character] = sanitizeCosmetics(cos); save();
   socket.emit('cos', myCos());
   renderCustomizer();
-  preview.set(store.character, myCos());
+  preview.set(store.character, myCos(), held);
   sfx.play('switch');
 }
 
@@ -176,11 +295,12 @@ const preview = (() => {
   let model = null;
   const weapons = ['rifle', 'shotgun', 'sniper', 'smg', 'rocket', 'minigun'];
   return {
-    set(cid, cos) {
+    // held: show a specific item (e.g. the melee skin you just picked) instead of the operative's showcase gun
+    set(cid, cos, held = null) {
       const rot = model ? model.root.rotation.y : 0.6;
       if (model) { scene.remove(model.root); disposeObject(model.root); }
       model = buildCharacter(cid, { cosmetics: cos });
-      setHeldWeapon(model, weapons[CHARACTER_IDS.indexOf(cid) % weapons.length]);
+      setHeldWeapon(model, held || weapons[CHARACTER_IDS.indexOf(cid) % weapons.length]);
       model.root.rotation.y = rot;
       scene.add(model.root);
       floor.material.color.set(CHARACTERS[cid].color);
@@ -209,10 +329,14 @@ function onLobby(l) {
   const sorted = [...l.players].sort((a, b) => (teams ? (a.team || '').localeCompare(b.team || '') : 0) || (a.bot - b.bot));
   let html = sorted.map((p) => {
     const c = CHARACTERS[p.character];
-    return `<div class="pl-row ${p.id === me.id ? 'me' : ''} ${p.team ? 'team-' + p.team : ''}" style="--c:${hex(c.color)}"><span class="swatch"></span><div><b>${esc(p.name)}</b><small>${c.name} · ${c.role}</small></div><div>${p.id === l.hostId ? '<span class="tag host">HOST</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div><span class="rdy ${p.ready ? 'on' : ''}">${p.bot ? 'BOT' : p.ready ? 'READY' : 'NOT READY'}</span></div>`;
+    const mute = !p.bot && p.id !== me.id ? `<span class="vcw hidden" data-id="${p.id}"><button class="vc" data-id="${p.id}"></button><input type="range" class="vcvol" min="0" max="2" step="0.05" value="${voice.volumeOf(p.id)}" title="Voice volume" data-id="${p.id}" /></span>` : '';
+    return `<div class="pl-row ${p.id === me.id ? 'me' : ''} ${p.team ? 'team-' + p.team : ''}" data-id="${p.id}" style="--c:${hex(c.color)}"><span class="swatch"></span><div><b>${esc(p.name)}</b><small>${c.name} · ${c.role}</small>${mute}</div><div>${p.id === l.hostId ? '<span class="tag host">HOST</span>' : ''}${p.bot ? '<span class="tag">BOT</span>' : ''}</div><span class="rdy ${p.ready ? 'on' : ''}">${p.bot ? 'BOT' : p.ready ? 'READY' : 'NOT READY'}</span></div>`;
   }).join('');
   for (let i = l.players.length; i < MAX_PLAYERS; i++) html += '<div class="pl-empty">Open slot</div>';
   $('player-list').innerHTML = html;
+  $('player-list').querySelectorAll('.vc').forEach((b) => (b.onclick = () => voice.setMuted(+b.dataset.id, !voice.muted.has(+b.dataset.id))));
+  $('player-list').querySelectorAll('.vcvol').forEach((r) => (r.oninput = () => voice.setPeerVolume(+r.dataset.id, +r.value)));
+  renderVoice();
   const set = l.settings;
   const sel = { 'set-mode': set.mode, 'set-rounds': set.rounds, 'set-time': set.roundTime, 'set-score': set.scoreLimit, 'set-bots': set.fillBots ? set.botCount : 0, 'set-skill': set.botSkill };
   for (const [id, v] of Object.entries(sel)) { $(id).value = String(v); $(id).disabled = !host; }
@@ -247,7 +371,7 @@ for (const id of ['set-mode', 'set-rounds', 'set-time', 'set-score', 'set-bots',
   });
 }
 $('btn-ready').onclick = () => { const meP = lobby?.players.find((p) => p.id === me.id); socket.emit('ready', !meP?.ready); sfx.play('switch'); };
-$('btn-leave').onclick = () => { socket.emit('room:leave', {}, () => {}); $('lobby-chat').innerHTML = ''; history.replaceState(null, '', location.pathname); show('menu'); };
+$('btn-leave').onclick = () => { voice.leaveRoom(); socket.emit('room:leave', {}, () => {}); $('lobby-chat').innerHTML = ''; history.replaceState(null, '', location.pathname); show('menu'); };
 $('lobby-code').onclick = () => {
   const url = `${location.origin}/?room=${lobby.code}`;
   navigator.clipboard?.writeText(url).then(() => toast('Invite link copied!'), () => toast(url));
@@ -294,6 +418,7 @@ socket.on('match:start', (init) => {
   inMatch = true;
   show('none');
   game.startMatch(init, me.id);
+  renderVoice();
   if (first) {
     clearInterval(onLobby.cdT);
     $('countdown').classList.add('hidden');
@@ -362,6 +487,7 @@ socket.on('match:over', () => {
   $('click-to-play').classList.remove('on');
   game.endMatch();
   show('lobby');
+  renderVoice();
 });
 socket.on('kill', (k) => {
   if (!game) return;
@@ -374,7 +500,7 @@ function onLockChange(locked) {
   if (!inMatch) return;
   $('click-to-play').classList.remove('on');
   const endScreens = $('round-end').classList.contains('active') || $('match-end').classList.contains('active');
-  if (!locked && !game.hud.chatOpen && !endScreens) { renderPauseChars(); overlay('pause', true); }
+  if (!locked && !game.hud.chatOpen && !endScreens) { renderPauseChars(); renderPauseVoice(); overlay('pause', true); }
   if (locked) overlay('pause', false);
 }
 function renderPauseChars() {
@@ -385,6 +511,7 @@ $('btn-resume').onclick = () => { overlay('pause', false); deploy(); };
 $('btn-pause-settings').onclick = () => openSettings();
 $('btn-quit').onclick = () => {
   overlay('pause', false);
+  voice.leaveRoom();
   socket.emit('room:leave', {}, () => {});
   inMatch = false;
   game.endMatch();
@@ -418,6 +545,7 @@ function boot() {
   if (location.hostname === 'localhost') {
     // dev/testing conveniences (only on localhost)
     window.__game = game;
+    window.__voice = voice;
     window.dev = (cmd) => socket.emit('chat', { text: '/dev ' + cmd });
     window.devStart = async (bots = 5) => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -436,11 +564,13 @@ function boot() {
     };
   }
   game.input.onLockChange = onLockChange;
+  game.voiceTalking = (id) => !!voice.talking[id] && !voice.muted.has(id);
+  voiceKeyLabels();
   game.input.onLockError = (e) => toast(e?.name === 'SecurityError' || e?.name === 'WrongDocumentError' ? 'Mouse lock is blocked here - open the game in a regular browser tab' : 'Click again to capture the mouse');
   buildCharGrid();
   preview.set(store.character, myCos());
   let last = performance.now();
-  const loop = () => { const t = performance.now(); preview.render((t - last) / 1000); last = t; requestAnimationFrame(loop); };
+  const loop = () => { const t = performance.now(); preview.render((t - last) / 1000); voice.update(); last = t; requestAnimationFrame(loop); };
   loop();
   setTimeout(() => $('loading').classList.add('done'), 300);
   if (NO_SERVER) $('menu-status').textContent = 'Game server is not configured for this deployment (RIFT_SERVER_URL).';

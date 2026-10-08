@@ -148,6 +148,15 @@ export const WEAPONS = {
 export const GRENADE = { dmg: 100, radius: 6.5, fuse: 2.0, speed: 28, knock: 12, max: 4, start: 2 };
 // backstab 2.1x = 115.5: kills any operative without armour from behind (2.0x left 115-HP Vanguard on 5 HP)
 export const MELEE = { dmg: 55, range: 2.6, interval: 0.7, backstabMul: 2.1 };
+
+// Non-gun equipment in the weapon list: slot 4 knife (every melee skin shares MELEE's damage and reach),
+// slot 5 a held frag (only while you have grenades). Knife-out movement is a little quicker.
+export const ITEMS = {
+  knife: { id: 'knife', name: 'Knife', slot: 4, item: 'melee', interval: MELEE.interval, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1.08 },
+  grenade: { id: 'grenade', name: 'Frag Grenade', slot: 5, item: 'throw', interval: 0.8, zoom: 1, spread: 0, adsSpread: 0, recoil: 0, moveMul: 1 },
+};
+// Wire codes for "what a player is holding" in snapshots: guns first, then items.
+export const HELD_IDS = [...Object.keys(WEAPONS), ...Object.keys(ITEMS)];
 export const BARREL = { dmg: 90, radius: 6.5, hp: 30, respawn: 30, knock: 14 };
 export const LAVA = { dps: 40, bounce: 9.5 };
 

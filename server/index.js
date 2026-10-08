@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import { Room } from './room.js';
 import { getNav } from './bot.js';
 import { initDb, leaderboard, dbStatus } from './db.js';
+import { iceServers } from './voice.js';
 import { TICK_RATE, MAX_PLAYERS, CHARACTERS, MODES } from '../shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -142,6 +143,13 @@ io.on('connection', (socket) => {
   on('gr', (m) => room && m && Array.isArray(m.d) && room.throwGrenade(player, m.o, m.d));
   on('ml', (id) => room && room.melee(player, id));
   on('ab', () => room && room.useAbility(player));
+  on('pg', (m) => room && room.ping(player, m));
+  // voice chat (WebRTC signalling + who-hears-whom; the audio itself is peer-to-peer)
+  on('vc:ice', async (d, ack) => A(ack)(await iceServers()));
+  on('vc:join', () => room && room.voice.join(player));
+  on('vc:leave', () => room && room.voice.leave(player));
+  on('vc:sig', (m) => room && m && room.voice.signal(player, m.to | 0, m.data));
+  on('vc:talk', (b) => room && room.voice.talk(player, b));
   on('pi', (d, ack) => { if (player && typeof d?.ping === 'number') player.ping = Math.round(d.ping); A(ack)(Date.now()); });
 
   socket.on('disconnect', leave);

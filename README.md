@@ -20,6 +20,9 @@ To play with friends on your network, they open `http://<your-ip>:3000`. For pla
 | `MONGODB_URI` | Optional. Global leaderboard and match history. If it's missing or unreachable, the server uses an in-memory store. |
 | `MONGODB_DB` | Database name (default `rift_arena`). |
 | `PORT` | HTTP port (default `3000`). |
+| `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` | Optional. A static TURN relay for voice chat, for example ExpressTURN's free plan (1000 GB/month). `TURN_URLS` is comma-separated (`turn:relay1.expressturn.com:3478`). |
+| `METERED_DOMAIN`, `METERED_SECRET_KEY` | Optional. Metered TURN relay. The secret-key API only works once the account is on a Metered TURN plan. Set the domain (`<app>.metered.live`) and the secret key: the server finds or creates a credential labelled `rift-arena` and hands short-term ICE servers to players. The secret never reaches the browser. Alternatively, set `TURN_CREDENTIALS_URL` to a full `…/api/v1/turn/credentials?apiKey=…` URL. |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | Optional alternative: a Cloudflare Realtime TURN key for voice chat. Players behind strict NATs or office firewalls need this relay; without it voice still works for most players (direct connection via STUN). |
 | `RIFT_DEV` | Set to `1` to enable `/dev …` chat commands for testing (teleport, give weapon, end round). Never enable this on a public server. |
 
 Profile, settings and career stats are kept in the browser's **localStorage**.
@@ -34,12 +37,15 @@ Profile, settings and career stats are kept in the browser's **localStorage**.
 | Shift | Walk. You run by default; walking is quieter (softer footsteps) and steadier. Switch to hold-to-sprint in Settings |
 | C / Ctrl | Crouch (crouch-walking is **silent**) · press while sprinting to **slide** · optional toggle mode in Settings |
 | E | Operative ability |
-| G | Frag grenade |
-| V / F | Melee (backstabs deal double damage) |
+| G | Quick-throw a frag grenade (from any weapon) |
 | R | Reload |
-| 1 / 2 / 3 · wheel · Q | Rifle / sidearm / power weapon · cycle · last weapon |
+| 1 2 3 4 5 · wheel · Q | Rifle · sidearm · picked-up weapon · **knife** · **grenade** (while you have one) · scroll through them · last weapon |
+| LMB with knife / grenade out | Swing the knife (hold to keep swinging; backstabs deal double damage) / throw the grenade |
+| Z / middle mouse | **Ping** what you're aiming at for yourself and your team |
 | Enter | Chat (`/t message` or **T** for team chat) |
 | Tab | Scoreboard |
+| Hold U | Team voice: your whole team hears you over the radio (Team Battle) |
+| Hold V | Proximity voice: anyone within ~30 m hears you from your position, enemies included |
 | Esc | Pause menu (settings, switch operative, leave). In fullscreen, hold Esc to leave fullscreen |
 
 On deploy the game goes fullscreen and uses the browser's **Keyboard Lock** (Chrome/Edge), so shortcuts like Ctrl+W, Ctrl+S, F5 or Alt menus can't interrupt a match. Turn this off in Settings if you prefer windowed play.
@@ -85,7 +91,7 @@ Environmental deaths (lava, a rocket knockback into lava) are credited to the la
 Balance is checked with `test/balance.sim.js`, which fast-forwards dozens of bot-only matches with every operative rotated through every slot. After tuning, K/D per operative sits between 0.90 and 1.11 (it was 0.81-1.51) and score per match is within about 2.5%.
 
 ### Cosmetics
-Every operative can wear a **hat, face item, back item and a floating buddy**: 38 items such as party hats, propeller caps, traffic cones, googly eyes, wizard beards, capes, shark fins, wind-up keys, toy rockets, a companion cube and a bumble bee. Items are always drawn in the wearer's operative colours, so characters stay recognisable while friends can tell each other apart at a glance. Customise them in the lobby (saved per operative in localStorage); bots pick random loadouts.
+Every operative can wear a **hat, face item, back item and a floating buddy**, and pick a **melee skin**: combat knife, baseball bat, barbed iron bat, cricket bat, frying pan, wet trout, rubber chicken, plunger, baguette, giant lollipop or squeaky hammer. Melee skins are purely visual: they're all about the same size and share the knife's damage, reach and hitbox. Cosmetics include 38 wearable items such as party hats, propeller caps, traffic cones, googly eyes, wizard beards, capes, shark fins, wind-up keys, toy rockets, a companion cube and a bumble bee. Items are always drawn in the wearer's operative colours, so characters stay recognisable while friends can tell each other apart at a glance. Customise them in the lobby (saved per operative in localStorage); bots pick random loadouts.
 
 ### Audio & announcer
 Footsteps are positional and loud enough to track enemies by ear: sprinting is loudest, crouch-walking is silent, and Phantom is almost inaudible. The announcer picks the most natural voice your browser has (Edge's "Natural" voices work best), varies its lines and delivery per event, and plays a musical stinger: first blood, multi-kills, streaks, shutdowns, taking or losing the lead, match point, last ten seconds, power-weapon pickups, getting spotted by sonar, round results, and a fanfare (or a sad trombone) at the end.
@@ -140,6 +146,26 @@ Not zone-based: rockets (35 direct + up to 70 splash), grenades (up to 100), bar
 ### Movement and physics
 A shared, deterministic character controller runs on both client (prediction) and server (bots, validation). It features Quake-style ground and air acceleration, sprinting, crouching, power slides, bunny hopping, step-up on stairs and ramps, slope limits, ice friction, lava bounce, carry-along on moving platforms, jump pads, teleporters, explosion knockback and bouncing grenade physics.
 
+### Pings
+Press **Z** or click the **middle mouse button** to ping whatever is under the crosshair. Your teammates see the ping (in Free For All, only you do).
+- **Enemy:** shown in red as "ENEMY · Phantom", with a spoken "Enemy Phantom!" callout. The server only relays it if the enemy is actually in your line of sight, so pings can't reveal players through walls. Cloaked enemies can't be pinged.
+- **Item:** pickups and dropped weapons are pinged by name ("Overcharge (2x damage) here").
+- **Spot:** a location ping ("Look here, near Ruins"). Each player has one location ping at a time.
+
+Pings float on screen with their distance, slide to the screen edge when they're out of view, appear on the minimap, and post a callout in the feed.
+
+### Crosshair
+Settings has five crosshair styles with a live preview: **Classic** (spreads as you move), **Cross + dot** (tight and static), **Dot**, **Circle + dot**, and **T-shape**. Every style turns red over an enemy.
+
+### Voice chat
+Push-to-talk voice with two channels: **team radio** (hold U) and **proximity** (hold V). Both keys can be rebound in Settings.
+
+- The browser asks for the microphone once, from a prompt in the lobby (or on the first talk-key press). If the player says "Not now" or blocks it, they can still hear others and can turn the mic on later in **Settings › Voice chat**. Voice chat as a whole can be switched off there too, along with voice volume.
+- Team radio is flat and band-limited, like a headset. Proximity voice is positional (HRTF) and fades from full volume at 3 m to silence at 30 m. In the lobby and between rounds, proximity talk reaches everyone. Dead players can only talk to other dead players, so no one can call out positions from the grave.
+- Audio is peer-to-peer (WebRTC mesh, up to 7 connections). The server only relays signalling and tells each client who it may send to, so a modified client can't listen to the other team's radio.
+- Players on voice show a speaker icon on teammate nameplates, a speaking list on the HUD, and a glow in the lobby. Mute any player, or set their volume from 0 to 200%, from the lobby list or the pause menu.
+- Headphones are recommended, because echo cancellation is less effective when other players' voices play through speakers.
+
 ## Architecture
 
 ```
@@ -151,11 +177,13 @@ server/     index.js      Express + Socket.IO, room manager
             bot.js        bot AI: perception, aiming, item control, abilities
             nav.js        auto-generated multi-layer navigation grid + A*
             db.js         MongoDB leaderboard (in-memory fallback)
+            voice.js      voice chat signalling, who-hears-whom, TURN credentials
 public/     index.html, css/style.css
             js/main.js    UI flow: menu, lobby, chat, results
             js/game/      game.js (engine, networking, camera), player.js (input, prediction, weapons),
                           worldview.js, models.js, effects.js, hud.js
             js/audio.js   procedural WebAudio sound effects and announcer
+            js/voice.js   push-to-talk voice chat (WebRTC mesh, team radio + positional proximity)
 test/       physics, navigation, and headless multiplayer/bot tests
 ```
 
@@ -183,4 +211,4 @@ npm install --omit=dev
 npm start
 ```
 
-Set `MONGODB_URI` in the host's environment. WebSockets must be allowed (they are on all of the hosts listed above). A `Dockerfile` is included.
+Set `MONGODB_URI` (and optionally one voice relay: `TURN_URLS` + `TURN_USERNAME` + `TURN_CREDENTIAL`, `METERED_DOMAIN` + `METERED_SECRET_KEY`, or `TURN_KEY_ID` + `TURN_KEY_API_TOKEN`) in the host's environment. WebSockets must be allowed (they are on all of the hosts listed above). A `Dockerfile` is included.

@@ -5,18 +5,21 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { World, raycastWorld, rayHitPlayer } from '/shared/physics.js';
-import { CHARACTERS, WEAPONS, MODES, PICKUPS, TEAM_COLORS, RULES, SCORE } from '/shared/constants.js';
+import { CHARACTERS, WEAPONS, HELD_IDS, MODES, PICKUPS, TEAM_COLORS, RULES, SCORE } from '/shared/constants.js';
+import { COSMETICS } from '/shared/cosmetics.js';
 import { UPLINKS, MAP_NAME, onIce, PICKUP_SPOTS, terrainHeight } from '/shared/map.js';
 import { WorldView } from './worldview.js';
 import { Effects } from './effects.js';
 import { Hud, esc, hex } from './hud.js';
 import { LocalPlayer, Input } from './player.js';
+import { Pings } from './pings.js';
 import { buildCharacter, animateCharacter, setHeldWeapon, disposeObject } from './models.js';
 import { sfx, announcer } from '../audio.js';
 import { store } from '../storage.js';
 
-const WEAPON_IDS = Object.keys(WEAPONS);
+const WEAPON_IDS = HELD_IDS; // snapshot wire codes: guns, then knife / grenade
 const INTERP = 0.1;
+const meleeName = (id) => COSMETICS.melee.find((m) => m.id === id)?.name ?? 'Combat Knife';
 const BIG_MEDALS = new Set(['FIRST BLOOD', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'KILLING SPREE', 'UNSTOPPABLE', 'GODLIKE', 'LEGENDARY', 'SHUTDOWN']);
 const MEDAL_VOICE = { 'FIRST BLOOD': 'first_blood', 'DOUBLE KILL': 'double', 'TRIPLE KILL': 'triple', 'QUAD KILL': 'quad', RAMPAGE: 'rampage', 'KILLING SPREE': 'spree', UNSTOPPABLE: 'unstoppable', GODLIKE: 'godlike', LEGENDARY: 'legendary', SHUTDOWN: 'shutdown' }; // only your own big moments are voiced
 
@@ -75,7 +78,8 @@ class Remote {
   }
   drawPlate(teammate) {
     const hp = this.state.hp;
-    const key = `${this.info.name}|${teammate}|${Math.ceil(hp / 10)}`;
+    const talking = !!this.game.voiceTalking?.(this.id);
+    const key = `${this.info.name}|${teammate}|${Math.ceil(hp / 10)}|${talking}`;
     if (key === this.plateKey) return;
     this.plateKey = key;
     const g = this.plateCanvas.getContext('2d');
@@ -86,6 +90,15 @@ class Remote {
     g.fillText(this.info.name, 129, 30);
     g.fillStyle = teammate ? '#9dffc4' : '#ffffff';
     g.fillText(this.info.name, 128, 28);
+    if (talking) {
+      // speaker glyph left of the name while this player is on voice
+      const x = 128 - g.measureText(this.info.name).width / 2 - 22;
+      g.fillStyle = '#7df9ff';
+      g.beginPath(); g.moveTo(x - 9, 14); g.lineTo(x - 3, 14); g.lineTo(x + 4, 8); g.lineTo(x + 4, 30); g.lineTo(x - 3, 24); g.lineTo(x - 9, 24); g.closePath(); g.fill();
+      g.strokeStyle = '#7df9ff'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(x + 6, 19, 6, -0.9, 0.9); g.stroke();
+      g.beginPath(); g.arc(x + 6, 19, 11, -0.9, 0.9); g.stroke();
+    }
     if (teammate) {
       g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(64, 40, 128, 9);
       g.fillStyle = '#3dff8b'; g.fillRect(65, 41, 126 * Math.max(0, Math.min(1, hp / CHARACTERS[this.info.character].hp)), 7);
@@ -224,6 +237,7 @@ export class Game {
     this.world = new WorldView(this.scene, q);
     this.effects = new Effects(this.scene, q);
     this.hud = new Hud();
+    this.pings = new Pings(this);
     this.input = new Input(canvas);
     this.local = new LocalPlayer(this);
     this.players = new Map();
@@ -338,6 +352,7 @@ export class Game {
     this.uplink = init.uplink;
     this.local.alive = false;
     this.deathInfo = null;
+    this.pings.clear();
     const me = this.roster.get(meId);
     if (me) { this.local.character = me.character; this.hud.setCharacter(me.character); }
     document.getElementById('hud').classList.add('active');
@@ -347,6 +362,7 @@ export class Game {
 
   endMatch() {
     this.mode = 'menu';
+    this.pings.clear();
     this.local.alive = false;
     for (const r of this.players.values()) r.dispose();
     this.players.clear();
@@ -451,6 +467,7 @@ export class Game {
       } else sfx.play('pickup', [g.x, g.y, g.z], 0.5);
     });
     n.on('drop', (d) => this.world.addDrop(d));
+    n.on('ping', (p) => { if (this.mode === 'match') this.pings.add(p); });
     n.on('dropgone', (d) => this.world.removeDrop(d.id));
     n.on('ab', (a) => this.onAbility(a));
     n.on('melee', (m) => {
@@ -728,6 +745,8 @@ export class Game {
     const inp = this.input;
     if (!this.hud.chatOpen && (inp.hit('Enter') || inp.hit('NumpadEnter'))) { this.hud.openChat(false); }
     else if (!this.hud.chatOpen && inp.hit('KeyT') && this.isTeams()) this.hud.openChat(true);
+    if (!this.hud.chatOpen && this.input.locked && L.alive && (inp.hit('KeyZ') || inp.mouse.mPressed)) this.pings.create();
+    this.pings.update();
     // listener
     const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);
     sfx.setListener([this.camera.position.x, this.camera.position.y, this.camera.position.z], [fwd.x, fwd.y, fwd.z]);
@@ -787,7 +806,7 @@ export class Game {
       if (activeAb) abEl.style.setProperty('--ac', { fortify: '61,123,255', cloak: '190,140,255', scan: '0,194,255', phase: '61,255,239' }[activeAb]);
     }
     hud.ability(L.abReady, clock, CHARACTERS[L.character].ability.cd);
-    hud.weapon(L.cur, L.inv, !!L.reloading);
+    hud.weapon(L.cur, L.inv, !!L.reloading, meleeName(this.roster.get(this.meId)?.cos?.melee));
     hud.timer(freeze ? this.liveAt - clock : this.endsAt - clock, this.round, this.rounds, freeze);
     const left = this.endsAt - clock;
     if (!freeze && left < 10.5 && left > 9 && !this.lastTen) { this.lastTen = true; this.hud.announce('10 seconds left', 'warn'); }
@@ -812,7 +831,7 @@ export class Game {
     const enemyTarget = target && !this.isTeammate(target) && !(target.state.fl & 16);
     const sight = L.vmWeapon?.userData.sight;
     const sightAim = sight && sight.ret !== 'none';
-    hud.crosshair(spreadPx, enemyTarget, !L.alive || (sightAim && L.adsT > 0.35));
+    hud.crosshair(spreadPx, enemyTarget, !L.alive || (sightAim && L.adsT > 0.35), store.settings.crosshair);
     hud.adsReticle(sightAim && sight.ret !== 'scope' && L.alive && L.adsT > 0.7 ? sight.ret : null, hex(def.tracer ?? 0xff3d4a), enemyTarget);
     hud.set('tn', hud.el['target-name'], 'textContent', enemyTarget ? target.info.name : '');
     // uplink
@@ -858,7 +877,7 @@ export class Game {
     this.mmT = (this.mmT || 0) + dt;
     if (this.mmT > 0.08) {
       this.mmT = 0;
-      hud.minimap(L.alive ? { x: L.body.x, z: L.body.z, yaw: L.yaw } : null, others, u && u.i >= 0 ? UPLINKS[u.i] : null, this.uplinkColor || '#ffffff', bigs);
+      hud.minimap(L.alive ? { x: L.body.x, z: L.body.z, yaw: L.yaw } : null, others, u && u.i >= 0 ? UPLINKS[u.i] : null, this.uplinkColor || '#ffffff', bigs, this.pings.minimap());
     }
     hud.set('spot', hud.el.minimap, 'className', (this.spottedUntil || 0) > performance.now() / 1000 ? 'spotted' : '');
     hud.updateDamageNumbers(dt, (x, y, z) => this.project(x, y, z));

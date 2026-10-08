@@ -88,6 +88,11 @@
           <button class="btn team red" data-team="red">Join Red</button>
           <button class="btn team blue" data-team="blue">Join Blue</button>
         </div>
+        <div id="vc-ask" class="vc-ask hidden">
+          <div><b>Voice chat</b><span>Hold <kbd id="vc-ask-team">U</kbd> to talk to your team, <kbd id="vc-ask-prox">V</kbd> to talk to players nearby.</span></div>
+          <button class="btn primary" id="vc-ask-yes">Enable mic</button>
+          <button class="btn ghost" id="vc-ask-no">Not now</button>
+        </div>
         <div id="player-list" class="player-list"></div>
         <div class="settings-box" id="settings-box">
           <h4>Match Settings <span class="muted" id="host-note"></span></h4>
@@ -123,13 +128,14 @@
     <div id="announce"></div>
     <div id="center-msg"></div>
     <div id="medals"></div>
-    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="crosshair" class="xh"><i></i><i></i><i></i><i></i><b></b></div>
     <div id="ads-reticle"><i></i></div>
     <div id="hitmarker"></div>
     <div id="dmg-ring"></div>
     <div id="target-name"></div>
     <div id="uplink-marker"><div class="um-icon"></div><span></span></div>
     <div id="dmg-numbers"></div>
+    <div id="pings"></div>
     <div id="scope"><div class="scope-ring"></div></div>
     <div id="hurt-flash"></div>
     <div id="ability-fx"><div class="afx-edge"></div><div class="afx-flash"></div><div class="afx-ring"></div></div>
@@ -150,7 +156,7 @@
     <div id="netinfo"></div>
     <div id="death-screen"><div class="ds-title">ELIMINATED</div><div id="ds-killer"></div><div id="ds-timer"></div><div class="muted">Tip: <span id="ds-tip"></span></div></div>
     <div id="scoreboard"></div>
-    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift walk · C/Ctrl crouch &amp; slide · E ability · G grenade · Enter chat · Tab scores · Esc pause</span></div></div>
+    <div id="click-to-play"><div><b>Click to deploy</b><span>WASD move · Space jump · Shift walk · C/Ctrl crouch &amp; slide · E ability · G grenade · Z / middle mouse ping · 4 knife · Enter chat · <span id="ctp-voice">U team voice · V nearby voice</span> · Tab scores · Esc pause</span></div></div>
   </section>
 
   <!-- ================= OVERLAYS ================= -->
@@ -162,6 +168,7 @@
       <p class="muted">The match keeps running.</p>
       <button class="btn primary" id="btn-resume">Resume</button>
       <div class="pause-ops"><span class="muted">Switch operative (applies on respawn)</span><div id="pause-chars"></div></div>
+      <div class="pause-ops" id="pause-voice-wrap"><span class="muted">Voice chat - click a name to mute, slide to set their volume</span><div id="pause-voice"></div></div>
       <button class="btn" id="btn-pause-settings">Settings</button>
       <button class="btn ghost" id="btn-quit">Leave Match</button>
     </div>
@@ -175,6 +182,7 @@
         <label>Field of view <input type="range" id="opt-fov" min="70" max="110" step="1" /><output id="opt-fov-v"></output></label>
         <label>Master volume <input type="range" id="opt-vol" min="0" max="1" step="0.05" /><output id="opt-vol-v"></output></label>
         <label>Graphics quality <select id="opt-quality"><option value="high">High (bloom + shadows)</option><option value="medium">Medium (shadows)</option><option value="low">Low (fastest)</option></select></label>
+        <div class="xh-row"><span>Crosshair</span><select id="opt-crosshair"><option value="classic">Classic (spreads as you move)</option><option value="crossdot">Cross + dot (tight, static)</option><option value="dot">Dot</option><option value="circle">Circle + dot</option><option value="t">T-shape</option></select><div class="xh-prev"><div id="xh-preview" class="xh"><i></i><i></i><i></i><i></i><b></b></div></div></div>
         <label class="check"><input type="checkbox" id="opt-invert" /> Invert mouse Y</label>
         <label class="check"><input type="checkbox" id="opt-voice" /> Announcer voice</label>
         <label>Announcer <select id="opt-voicegender"><option value="female">Female (Siri-style, default)</option><option value="male">Male</option></select></label>
@@ -183,6 +191,13 @@
         <label class="check"><input type="checkbox" id="opt-autorun" /> Always run (hold Shift to walk quietly)</label>
         <label class="check"><input type="checkbox" id="opt-togglecrouch" /> Toggle crouch (instead of hold)</label>
         <label class="check"><input type="checkbox" id="opt-fullscreen" /> Fullscreen while playing (blocks browser shortcuts; hold Esc to exit)</label>
+        <h4 class="set-sub">Voice chat</h4>
+        <label class="check"><input type="checkbox" id="opt-vcon" /> Voice chat (hear and talk to other players)</label>
+        <label class="check"><input type="checkbox" id="opt-vcmic" /> Use my microphone (push-to-talk)</label>
+        <label>Voice volume <input type="range" id="opt-vcvol" min="0" max="1.5" step="0.05" /><output id="opt-vcvol-v"></output></label>
+        <div class="keybind"><span>Team talk (hold)</span><button class="btn ghost" id="bind-team"></button></div>
+        <div class="keybind"><span>Proximity talk (hold)</span><button class="btn ghost" id="bind-prox"></button></div>
+        <p class="set-note" id="vc-note">Team talk reaches your whole team. Proximity talk reaches anyone within about 30 m, enemies included. Headphones recommended.</p>
       </div>
       <button class="btn primary" data-close>Done</button>
     </div>
@@ -217,9 +232,10 @@
             <tr><td>WASD</td><td>Move</td></tr><tr><td>Mouse</td><td>Aim · LMB fire · RMB aim down sights</td></tr>
             <tr><td>Space</td><td>Jump</td></tr><tr><td>Shift</td><td>Walk (you run by default; walking is quieter and steadier)</td></tr>
             <tr><td>C / Ctrl</td><td>Crouch (silent footsteps) · slide while sprinting</td></tr><tr><td>E</td><td>Operative ability</td></tr>
-            <tr><td>G</td><td>Throw frag grenade</td></tr><tr><td>V / F</td><td>Melee (backstabs deal 2×)</td></tr>
-            <tr><td>R</td><td>Reload</td></tr><tr><td>1 2 3 / wheel / Q</td><td>Switch weapons</td></tr>
+            <tr><td>G</td><td>Throw frag grenade</td></tr><tr><td>4</td><td>Knife: left click to swing (backstabs deal 2×)</td></tr><tr><td>5 / G</td><td>Grenade: select and click to throw, or quick-throw with G</td></tr><tr><td>Z / middle mouse</td><td>Ping what you're aiming at (enemy, item or spot) for your team</td></tr>
+            <tr><td>R</td><td>Reload</td></tr><tr><td>1–5 / wheel / Q</td><td>Rifle · sidearm · picked-up weapon · knife · grenade · last weapon</td></tr>
             <tr><td>Enter</td><td>Chat (start with /t for team chat)</td></tr><tr><td>Tab</td><td>Scoreboard</td></tr>
+            <tr><td id="howto-vc-team">Hold U</td><td>Team voice (your whole team, radio)</td></tr><tr><td id="howto-vc-prox">Hold V</td><td>Proximity voice (anyone within ~30 m, enemies too)</td></tr>
           </table>
           <h4>Map features</h4>
           <p>Jump pads launch you to high ground. Corner teleporters link opposite corners. The frozen lake is slippery, lava burns, and the platforms over the lava keep moving.</p>
@@ -244,6 +260,7 @@
       <button class="btn ghost" data-close>Cancel</button>
     </div>
   </section>
+  <div id="voice-hud"></div>
   <div id="toast"></div>
   <div id="loading"><div class="spinner"></div><span>Building the arena…</span></div>
 

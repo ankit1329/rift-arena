@@ -5,6 +5,7 @@ export const COSMETIC_SLOTS = [
   { id: 'face', name: 'Face' },
   { id: 'back', name: 'Back' },
   { id: 'buddy', name: 'Buddy' },
+  { id: 'melee', name: 'Melee' },
 ];
 
 export const COSMETICS = {
@@ -51,9 +52,23 @@ export const COSMETICS = {
     { id: 'sun', name: 'Pocket Sun' },
     { id: 'bee', name: 'Bumble Bee' },
   ],
+  // Purely visual: every melee skin has the knife's damage, reach and hitbox, and roughly the same size.
+  melee: [
+    { id: 'knife', name: 'Combat Knife' },
+    { id: 'bat', name: 'Baseball Bat' },
+    { id: 'barbbat', name: 'Barbed Iron Bat' },
+    { id: 'cricket', name: 'Cricket Bat' },
+    { id: 'pan', name: 'Frying Pan' },
+    { id: 'fish', name: 'Wet Trout' },
+    { id: 'chicken', name: 'Rubber Chicken' },
+    { id: 'plunger', name: 'Plunger' },
+    { id: 'baguette', name: 'Baguette' },
+    { id: 'lollipop', name: 'Giant Lollipop' },
+    { id: 'hammer', name: 'Squeaky Hammer' },
+  ],
 };
 
-export const DEFAULT_COSMETICS = { hat: 'none', face: 'none', back: 'none', buddy: 'none' };
+export const DEFAULT_COSMETICS = { hat: 'none', face: 'none', back: 'none', buddy: 'none', melee: 'knife' };
 
 export function sanitizeCosmetics(c) {
   const out = { ...DEFAULT_COSMETICS };
@@ -69,7 +84,7 @@ export function randomCosmetics(rng = Math.random) {
   const out = {};
   for (const { id } of COSMETIC_SLOTS) {
     const list = COSMETICS[id];
-    out[id] = rng() < 0.25 ? 'none' : list[1 + Math.floor(rng() * (list.length - 1))].id;
+    out[id] = rng() < 0.25 ? list[0].id : list[1 + Math.floor(rng() * (list.length - 1))].id;
   }
   return out;
 }
