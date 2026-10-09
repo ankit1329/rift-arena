@@ -611,7 +611,8 @@ export class Game {
       const r = this.players.get(s.id);
       const from = r ? r.muzzleWorld() : o;
       sfx.play(def.sound, [from.x, from.y, from.z], s.w === 'minigun' ? 0.7 : 1);
-      this.effects.muzzle(from, def.tracer ?? 0xffaa55, s.w === 'shotgun' || s.w === 'rocket');
+      this.effects.muzzle(from, s.w, def.tracer ?? 0xffaa55, null, 1.8);
+      this.effects.muzzleFx(from, s.w, def.tracer ?? 0xffaa55, s.d ? new THREE.Vector3(s.d[0], s.d[1], s.d[2]) : null);
       if (def.type === 'hitscan') {
         const end = o.clone().addScaledVector(d, s.l || def.range);
         if (def.rail) this.effects.tracer(from, end, def.tracer, 0.06, 0.6, true);

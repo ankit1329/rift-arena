@@ -66,6 +66,18 @@ class Particles {
 }
 
 const C = (hex) => new THREE.Color(hex);
+// Muzzle flash per weapon: hot core + petal star (sizes in metres at the muzzle), light pulse, sparks, smoke.
+// Fast-firing guns get small, quick flashes; heavy single shots get bigger ones with a smoke puff.
+const MUZZLE = {
+  rifle: { core: 0.04, star: 0.15, petals: 4, life: 0.045, light: 6, sparks: 2, smoke: 0 },
+  pistol: { core: 0.036, star: 0.125, petals: 4, life: 0.045, light: 5, sparks: 2, smoke: 0 },
+  smg: { core: 0.03, star: 0.105, petals: 4, life: 0.035, light: 4, sparks: 1, smoke: 0 },
+  shotgun: { core: 0.065, star: 0.24, petals: 6, life: 0.06, light: 10, sparks: 7, smoke: 2 },
+  sniper: { core: 0.055, star: 0.21, petals: 3, life: 0.06, light: 9, sparks: 4, smoke: 2 },
+  rocket: { core: 0.08, star: 0.2, petals: 0, life: 0.07, light: 10, sparks: 5, smoke: 4 },
+  minigun: { core: 0.032, star: 0.11, petals: 4, life: 0.03, light: 4, sparks: 1, smoke: 0 },
+};
+const WARM = new THREE.Color(1, 0.85, 0.6), SPARK = new THREE.Color(1, 0.8, 0.45);
 const tmpC = new THREE.Color();
 
 export class Effects {
@@ -99,7 +111,9 @@ export class Effects {
     for (const k of ['sphere', 'ring', 'wire', 'sphere', 'ring']) { const s = this.getShape(k); s.m.visible = true; s.m.scale.setScalar(0.001); s.m.position.set(0, -400, 0); }
     this.shake = 0;
     this.ambientT = 0;
-    this.flashTex = this.makeFlashTex();
+    this.coreTex = this.makeCoreTex();
+    this.starTex = {};
+    for (const n of [0, 3, 4, 6]) this.starTex[n] = this.makeStarTex(n);
   }
   getShape(kind) {
     let s = this.shapePool.find((x) => !x.busy && x.kind === kind);
@@ -115,14 +129,33 @@ export class Effects {
     s.m.rotation.set(0, 0, 0);
     return s;
   }
-  makeFlashTex() {
+  // white-hot centre that fades out quickly (tinted per gun through the sprite colour)
+  makeCoreTex() {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const g = c.getContext('2d');
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,230,160,0.9)'); gr.addColorStop(1, 'rgba(255,120,30,0)');
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    g.strokeStyle = 'rgba(255,240,200,0.9)'; g.lineWidth = 3;
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * 30, 32 + Math.sin(a) * 30); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  // tapered flame petals around a soft glow (0 petals = a round puff, used by the rocket launcher)
+  makeStarTex(petals) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const glow = g.createRadialGradient(64, 64, 0, 64, 64, petals ? 34 : 60);
+    glow.addColorStop(0, 'rgba(255,255,255,0.9)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < petals; i++) {
+      const a = (i / petals) * Math.PI * 2, len = 52 + ((i * 37) % 11), w = 0.22;
+      const grad = g.createLinearGradient(64, 64, 64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)'); grad.addColorStop(0.55, 'rgba(255,255,255,0.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(64 + Math.cos(a - w) * 6, 64 + Math.sin(a - w) * 6);
+      g.quadraticCurveTo(64 + Math.cos(a - 0.08) * len * 0.6, 64 + Math.sin(a - 0.08) * len * 0.6, 64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+      g.quadraticCurveTo(64 + Math.cos(a + 0.08) * len * 0.6, 64 + Math.sin(a + 0.08) * len * 0.6, 64 + Math.cos(a + w) * 6, 64 + Math.sin(a + w) * 6);
+      g.fill();
+    }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   light(x, y, z, color, intensity, dur) {
@@ -157,23 +190,51 @@ export class Effects {
       }
     }
   }
-  muzzle(pos, color = 0xffd27a, big = false, sceneOverride = null) {
-    const parent = sceneOverride || this.scene;
+  // Flash sprites at the muzzle. scene = the viewmodel scene for your own gun (drawn on top), otherwise the world.
+  // sizeMul enlarges other players' flashes a little so they still read at a distance.
+  muzzle(pos, weapon, color = 0xffd27a, scene = null, sizeMul = 1) {
+    const p = MUZZLE[weapon] || MUZZLE.rifle;
+    const parent = scene || this.scene;
     let f = this.flashPool.find((x) => x.life <= 0 && x.parent === parent);
     if (!f) {
       if (this.flashPool.length > 40) return;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !sceneOverride }));
-      parent.add(s);
-      f = { s, life: 0, parent };
+      const mk = (map) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !scene })); sp.renderOrder = 6; parent.add(sp); return sp; };
+      f = { core: mk(this.coreTex), star: mk(this.starTex[4]), life: 0, parent };
       this.flashPool.push(f);
     }
-    f.s.visible = true;
-    f.s.material.color.set(color);
-    f.s.position.copy(pos);
-    f.s.material.rotation = Math.random() * Math.PI;
-    f.s.scale.setScalar(big ? 0.9 : 0.45);
-    f.life = 0.05;
-    if (!sceneOverride) this.light(pos.x, pos.y, pos.z, color, big ? 18 : 8, 0.06);
+    // the core runs hot (gun tint pushed towards white); the petals carry the gun's colour
+    tmpC.set(color);
+    f.core.material.color.setRGB(0.55 + tmpC.r * 0.45, 0.55 + tmpC.g * 0.45, 0.55 + tmpC.b * 0.45).multiplyScalar(1.6);
+    f.star.material.color.copy(tmpC).lerp(WARM, 0.35).multiplyScalar(1.3);
+    f.star.material.map = this.starTex[p.petals] || this.starTex[4];
+    f.star.material.rotation = Math.random() * Math.PI * 2;
+    f.core.position.copy(pos); f.star.position.copy(pos);
+    f.core.visible = f.star.visible = true;
+    f.sCore = p.core * sizeMul * (0.85 + Math.random() * 0.3);
+    f.sStar = p.star * sizeMul * (0.8 + Math.random() * 0.4);
+    f.life = f.max = p.life;
+    this.animFlash(f, 0);
+  }
+  animFlash(f, k) {
+    // quick bloom then fade: grows ~35% over its short life
+    const g = 0.75 + k * 0.35, a = 1 - k * k;
+    f.core.scale.setScalar(f.sCore * g); f.star.scale.setScalar(f.sStar * g);
+    f.core.material.opacity = a * 0.85; f.star.material.opacity = a;
+  }
+  // World-side part of a shot: light pulse, sparks thrown forward, and a smoke puff for the heavy guns.
+  muzzleFx(pos, weapon, color, dir) {
+    const p = MUZZLE[weapon] || MUZZLE.rifle;
+    this.light(pos.x, pos.y, pos.z, color, p.light, 0.05);
+    tmpC.set(color).lerp(SPARK, 0.5);
+    const dx = dir ? dir.x : 0, dy = dir ? dir.y : 0, dz = dir ? dir.z : 0;
+    for (let i = 0; i < p.sparks; i++) {
+      const sp = 4 + Math.random() * 6, j = sp * 0.35;
+      this.add.spawn(pos.x, pos.y, pos.z, dx * sp + (Math.random() - 0.5) * j, dy * sp + (Math.random() - 0.5) * j + 0.5, dz * sp + (Math.random() - 0.5) * j, tmpC, 0.08 + Math.random() * 0.1, 0.035, 0.01, 6, 2);
+    }
+    for (let i = 0; i < p.smoke; i++) {
+      const d = 0.15 + Math.random() * 0.25;
+      this.norm.spawn(pos.x + dx * d, pos.y + dy * d, pos.z + dz * d, (Math.random() - 0.5) * 0.4 + dx * 0.6, 0.35 + Math.random() * 0.3, (Math.random() - 0.5) * 0.4 + dz * 0.6, C(0x8a8f99), 0.7 + Math.random() * 0.5, 0.12, 0.45, -0.1, 1.5, 0.28);
+    }
   }
   impact(p, n, color = 0xfff0c0, count = 8) {
     tmpC.set(color);
@@ -305,7 +366,12 @@ export class Effects {
         t.m.material.opacity = Math.min(1, k * 2);
       }
     }
-    for (const f of this.flashPool) { if (f.life > 0) { f.life -= dt; if (f.life <= 0) f.s.visible = false; } }
+    for (const f of this.flashPool) {
+      if (f.life <= 0) continue;
+      f.life -= dt;
+      if (f.life <= 0) { f.core.visible = f.star.visible = false; continue; }
+      this.animFlash(f, 1 - f.life / f.max);
+    }
     if (this.warm < 3 && ++this.warm === 3) for (const s of this.shapePool) if (!s.life) { s.busy = false; s.m.visible = false; }
     for (const l of this.lights) {
       if (l.userData.t > 0) { l.userData.t -= dt; l.intensity = Math.max(0, l.userData.i0 * (l.userData.t / l.userData.d)); }

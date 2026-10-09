@@ -85,14 +85,21 @@ for (const s of SPAWNS) {
   ok(h && Math.abs(h.t - 21) < 0.1, `ray hits citadel base/cover at t=${h && h.t.toFixed(2)}`);
   const g = raycastWorld(world, 0, 10, 40, 0, -1, 0, 100);
   ok(g && g.kind === 'terrain' && Math.abs(g.t - 10) < 0.05, `ray hits terrain t=${g && g.t.toFixed(3)}`);
-  const p = rayHitPlayer(0, 1.6, 10, 0, 0, -1, { x: 0, y: 0, z: 0 }, 50);
+  const p = rayHitPlayer(0, 1.7, 10, 0, 0, -1, { x: 0, y: 0, z: 0 }, 50);
   ok(p && p.head, 'headshot ray hits head');
   const p2 = rayHitPlayer(0, 1.0, 10, 0, 0, -1, { x: 0, y: 0, z: 0 }, 50);
   ok(p2 && !p2.head, 'body ray hits body');
   // hit zones, standing and crouched (ray fired horizontally at the given height)
   const zoneAt = (y, crouch) => rayHitPlayer(0, y, 10, 0, 0, -1, { x: 0, y: 0, z: 0, crouch }, 50)?.zone;
-  ok(zoneAt(1.65) === 'head' && zoneAt(1.1) === 'body' && zoneAt(0.5) === 'legs', `standing zones: ${zoneAt(1.65)}/${zoneAt(1.1)}/${zoneAt(0.5)}`);
-  ok(zoneAt(1.02, true) === 'head' && zoneAt(0.7, true) === 'body' && zoneAt(0.3, true) === 'legs', `crouched zones: ${zoneAt(1.02, true)}/${zoneAt(0.7, true)}/${zoneAt(0.3, true)}`);
+  ok(zoneAt(1.7) === 'head' && zoneAt(1.1) === 'body' && zoneAt(0.5) === 'legs', `standing zones: ${zoneAt(1.7)}/${zoneAt(1.1)}/${zoneAt(0.5)}`);
+  ok(zoneAt(1.4, true) === 'head' && zoneAt(0.9, true) === 'body' && zoneAt(0.3, true) === 'legs', `crouched zones: ${zoneAt(1.4, true)}/${zoneAt(0.9, true)}/${zoneAt(0.3, true)}`);
+  // shoulders / upper chest are body, not head (used to be inside the old oversized head sphere)
+  ok(zoneAt(1.42) === 'body', `upper chest is body: ${zoneAt(1.42)}`);
+  // a shot passing 25 cm beside the head centre misses the head
+  const side = rayHitPlayer(0.25, 1.69, 10, 0, 0, -1, { x: 0, y: 0, z: 0 }, 50);
+  ok(!side || side.zone !== 'head', `25 cm beside the head is not a headshot: ${side && side.zone}`);
+  // crouched: the visible head (1.39) is the head, the chest (1.0) is body
+  ok(zoneAt(1.0, true) === 'body', `crouched chest is body: ${zoneAt(1.0, true)}`);
   ok(zoneAt(2.2) === undefined, 'ray above the head misses');
 }
 // 10. Pickups are reachable surfaces (not inside solids)

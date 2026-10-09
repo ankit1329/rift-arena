@@ -114,6 +114,8 @@ Every weapon spawn has a tall coloured light beacon and a gun icon on the minima
 Damage falls off with range. Armor absorbs 60% of incoming damage. Hip-fire spread grows when you move or are airborne, and shrinks when you crouch or aim down sights.
 
 ### Damage zones
+Hit zones are fitted to the operative models (measured from the rendered meshes): a 0.2 m head sphere at 1.69 m (1.39 m crouched), the torso up to 1.5 m (1.2 m crouched), and legs below the hips. Your own shots get 6 cm of extra tolerance on the body for latency but only 2 cm on the head, so near-misses are not headshots.
+
 Every player has three hit zones: **head**, **body** (hips to shoulders) and **legs** (below the hips). Shotgun pellets are counted per zone and applied as one hit. A shot only counts as a headshot kill if the head dealt at least half of that shot's damage.
 
 | Weapon | Body dmg | Head | Legs | Shots to kill: head / body / legs (100 HP) | Why |

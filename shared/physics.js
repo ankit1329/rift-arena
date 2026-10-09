@@ -483,19 +483,22 @@ export function hasLineOfSight(world, ax, ay, az, bx, by, bz) {
 
 // Player hitboxes: head sphere, torso box (hips to shoulders), legs box (feet to hips).
 // Heights follow the character rig: hips sit at ~0.95 m standing, ~0.66 m crouched.
+// Hit zones match the operative models: the head mesh is ~0.38 m wide and spans 1.51-1.86 m standing
+// (centre 1.69) and 1.20-1.58 m crouched (centre 1.39); hips sit at 0.95 / 0.66.
 export function playerHitShapes(pl) {
   const crouch = !!pl.crouch;
   return {
-    legTop: crouch ? 0.5 : 0.85,
-    bodyTop: crouch ? 0.85 : 1.38,
-    headY: crouch ? 1.0 : 1.6,
-    headR: 0.27,
+    legTop: crouch ? 0.64 : 0.92,
+    bodyTop: crouch ? 1.2 : 1.5,
+    headY: crouch ? 1.39 : 1.69,
+    headR: 0.2,
     half: 0.42,
   };
 }
 
-/** Ray vs player. Returns { t, zone: 'head' | 'body' | 'legs', head } for the nearest hit, or null. */
-export function rayHitPlayer(ox, oy, oz, dx, dy, dz, pl, maxDist, pad = 0) {
+/** Ray vs player. Returns { t, zone: 'head' | 'body' | 'legs', head } for the nearest hit, or null.
+ *  pad widens the body/legs for lag tolerance; headPad (default: the same) widens the head. */
+export function rayHitPlayer(ox, oy, oz, dx, dy, dz, pl, maxDist, pad = 0, headPad = pad) {
   const s = playerHitShapes(pl);
   let best = null;
   const take = (t, zone) => { if (t >= 0 && t <= maxDist && (!best || t < best.t)) best = { t, zone, head: zone === 'head' }; };
@@ -504,7 +507,7 @@ export function rayHitPlayer(ox, oy, oz, dx, dy, dz, pl, maxDist, pad = 0) {
   const tca = cx * dx + cy * dy + cz * dz;
   if (tca > 0) {
     const d2 = cx * cx + cy * cy + cz * cz - tca * tca;
-    const r = s.headR + pad;
+    const r = s.headR + headPad;
     if (d2 < r * r) take(tca - Math.sqrt(r * r - d2), 'head');
   }
   const h = s.half + pad;

@@ -401,8 +401,8 @@ export class LocalPlayer {
     const muzzle = this.muzzleWorld();
     sfx.play(def.sound, null, 0.9);
     this.kick = 1;
-    game.effects.muzzle(this.vmMuzzleWorld(), def.tracer ?? 0xffaa55, def.id === 'shotgun' || def.id === 'rocket', game.vmScene);
-    game.effects.light(muzzle.x, muzzle.y, muzzle.z, def.tracer ?? 0xffaa55, 10, 0.05);
+    game.effects.muzzle(this.vmMuzzleWorld(), def.id, def.tracer ?? 0xffaa55, game.vmScene);
+    game.effects.muzzleFx(muzzle, def.id, def.tracer ?? 0xffaa55, dir);
     const msg = { w: def.id, o: [+o.x.toFixed(3), +o.y.toFixed(3), +o.z.toFixed(3)], d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)] };
     if (def.type === 'projectile') {
       game.net.emit('f', msg);
@@ -419,7 +419,7 @@ export class LocalPlayer {
         const maxT = wh ? wh.t : def.range;
         let best = null;
         for (const tg of targets) {
-          const h = rayHitPlayer(o.x, o.y, o.z, d.x, d.y, d.z, tg.state, maxT, 0.06);
+          const h = rayHitPlayer(o.x, o.y, o.z, d.x, d.y, d.z, tg.state, maxT, 0.06, 0.02);
           if (h && (!best || h.t < best.h.t)) best = { tg, h };
         }
         let end;
