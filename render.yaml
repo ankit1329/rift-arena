@@ -1,9 +1,12 @@
 # Render blueprint for the realtime game server (free web services support WebSockets).
-# Render dashboard -> New -> Blueprint -> pick this repo. Then set MONGODB_URI in the service env.
+# Mirrors the live service (created manually in the dashboard). Singapore is Render's closest region to
+# India; the MongoDB Atlas cluster is in Mumbai (ap-south-1). A service's region can't be changed later.
+# To recreate: Render dashboard -> New -> Blueprint -> pick this repo, then fill in the sync:false values.
 services:
   - type: web
-    name: rift-arena-server
+    name: rift-arena
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm ci --omit=dev
     startCommand: npm start
@@ -15,20 +18,11 @@ services:
         sync: false
       - key: MONGODB_DB
         value: rift_arena
-      # Voice chat relay (optional): a static TURN server (e.g. ExpressTURN free) ...
+      # Voice chat relay: a static TURN credential (Metered "riftarena", global.relay.metered.ca).
+      # Other supported options are documented in .env.example / README.
       - key: TURN_URLS
-        sync: false
+        value: turn:global.relay.metered.ca:80,turn:global.relay.metered.ca:80?transport=tcp,turn:global.relay.metered.ca:443,turns:global.relay.metered.ca:443?transport=tcp
       - key: TURN_USERNAME
         sync: false
       - key: TURN_CREDENTIAL
-        sync: false
-      # ... or Metered ...
-      - key: METERED_DOMAIN
-        sync: false
-      - key: METERED_SECRET_KEY
-        sync: false
-      # ... or Cloudflare Realtime TURN
-      - key: TURN_KEY_ID
-        sync: false
-      - key: TURN_KEY_API_TOKEN
         sync: false

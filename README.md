@@ -214,3 +214,5 @@ npm start
 ```
 
 Set `MONGODB_URI` (and optionally one voice relay: `TURN_URLS` + `TURN_USERNAME` + `TURN_CREDENTIAL`, `METERED_DOMAIN` + `METERED_SECRET_KEY`, or `TURN_KEY_ID` + `TURN_KEY_API_TOKEN`) in the host's environment. WebSockets must be allowed (they are on all of the hosts listed above). A `Dockerfile` is included.
+
+**Live deployment:** a free Render web service in **Singapore** (Render's closest region to India), described by `render.yaml`. Players connect to it directly, so its region sets everyone's ping. The MongoDB Atlas cluster is in Mumbai, and the voice relay (Metered) picks the nearest relay per player. Render can't change an existing service's region, so moving regions means creating a new service.
