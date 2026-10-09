@@ -158,7 +158,7 @@ Pings float on screen with their distance, slide to the screen edge when they're
 Settings has five crosshair styles with a live preview: **Classic** (spreads as you move), **Cross + dot** (tight and static), **Dot**, **Circle + dot**, and **T-shape**. Every style turns red over an enemy.
 
 ### Voice chat
-Push-to-talk voice with two channels: **team radio** (hold U) and **proximity** (hold V). Both keys can be rebound in Settings.
+Push-to-talk voice with two channels: **team radio** (hold U) and **proximity** (hold V). Both can be rebound in Settings to any free key or to a **mouse side button** (Mouse 4 / Mouse 5). A bound side button no longer triggers the browser's back/forward.
 
 - The browser asks for the microphone once, from a prompt in the lobby (or on the first talk-key press). If the player says "Not now" or blocks it, they can still hear others and can turn the mic on later in **Settings › Voice chat**. Voice chat as a whole can be switched off there too, along with voice volume.
 - Team radio is flat and band-limited, like a headset. Proximity voice is positional (HRTF) and fades from full volume at 3 m to silence at 30 m. In the lobby and between rounds, proximity talk reaches everyone. Dead players can only talk to other dead players, so no one can call out positions from the grave.

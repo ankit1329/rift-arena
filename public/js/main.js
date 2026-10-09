@@ -7,7 +7,7 @@ import { COSMETICS, COSMETIC_SLOTS, sanitizeCosmetics, randomCosmetics } from '/
 import { store, save } from './storage.js';
 import { sfx, announcer } from './audio.js';
 import { esc, hex } from './game/hud.js';
-import { Voice, RESERVED_KEYS, keyLabel } from './voice.js';
+import { Voice, RESERVED_KEYS, MOUSE_CODES, keyLabel } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 // Game server origin: same origin by default; set window.RIFT_SERVER (public/config.js) to use a separate server.
@@ -176,7 +176,7 @@ function vcNote(text, warn = false) {
   if (!text) {
     text = !voice.enabled && s.vcOn ? 'Voice chat is not supported in this browser.'
       : s.vcMic === false ? 'Your microphone is off - you can still hear others. Tick "Use my microphone" to talk.'
-        : 'Team talk reaches your whole team. Proximity talk reaches anyone within about 30 m, enemies included. Headphones recommended.';
+        : 'Team talk reaches your whole team. Proximity talk reaches anyone within about 30 m, enemies included. Talk keys can be any free key or a mouse side button. Headphones recommended.';
   }
   n.textContent = text;
   n.classList.toggle('warn', warn);
@@ -189,20 +189,34 @@ $('opt-vcmic').addEventListener('change', async (e) => {
   if (e.target.checked !== ok || !ok) vcNote(); else vcNote('Microphone ready.');
 });
 $('opt-vcvol').addEventListener('input', (e) => { store.settings.vcVol = +e.target.value; $('opt-vcvol-v').textContent = Math.round(+e.target.value * 100); voice.setVolume(+e.target.value); save(); });
-// Key binding: click, then press the key to use (Esc cancels).
+// Key binding: click, then press a key or a mouse side button (Esc cancels).
 for (const [btn, key, other] of [['bind-team', 'vcTeamKey', 'vcProxKey'], ['bind-prox', 'vcProxKey', 'vcTeamKey']]) {
   $(btn).addEventListener('click', () => {
     if (voice.binding) return;
     voice.binding = true;
-    $(btn).textContent = 'Press a key…'; $(btn).classList.add('listening');
-    const done = () => { voice.binding = false; removeEventListener('keydown', onKey, true); $(btn).classList.remove('listening'); voiceKeyLabels(); };
+    $(btn).textContent = 'Press a key or mouse side button…'; $(btn).classList.add('listening');
+    const done = () => { voice.binding = false; removeEventListener('keydown', onKey, true); removeEventListener('mousedown', onMouse, true); setTimeout(() => removeEventListener('mouseup', swallow, true), 1500); $(btn).classList.remove('listening'); voiceKeyLabels(); };
+    const assign = (code) => {
+      if (code === store.settings[other]) { done(); vcNote(`${keyLabel(code)} is already your other talk key.`, true); return; }
+      store.settings[key] = code; save();
+      done(); vcNote(`${btn === 'bind-team' ? 'Team' : 'Proximity'} talk is now ${keyLabel(code)}.`);
+    };
+    // mouse: side buttons (4 / 5) can be bound; the other buttons are game controls.
+    // swallow keeps blocking browser back/forward until the side button is released.
+    const swallow = (e) => { if (e.button >= 3) e.preventDefault(); };
+    const onMouse = (e) => {
+      if (e.target === $(btn) && e.button === 0) return; // the click that started listening
+      e.preventDefault(); e.stopPropagation();
+      if (MOUSE_CODES[e.button]) assign(MOUSE_CODES[e.button]);
+      else { done(); vcNote(e.button === 1 ? 'Middle click is used for pings - pick a key or a mouse side button.' : 'Left / right click are used to shoot and aim - pick a key or a mouse side button.', true); }
+    };
+    addEventListener('mousedown', onMouse, true);
+    addEventListener('mouseup', swallow, true);
     const onKey = (e) => {
       e.preventDefault(); e.stopPropagation();
       if (e.code === 'Escape') { done(); vcNote(); return; }
       if (RESERVED_KEYS.has(e.code)) { done(); vcNote(`${keyLabel(e.code)} is already used by the game - pick another key.`, true); return; }
-      if (e.code === store.settings[other]) { done(); vcNote(`${keyLabel(e.code)} is already your other talk key.`, true); return; }
-      store.settings[key] = e.code; save();
-      done(); vcNote(`${btn === 'bind-team' ? 'Team' : 'Proximity'} talk is now ${keyLabel(e.code)}.`);
+      assign(e.code);
     };
     addEventListener('keydown', onKey, true);
   });

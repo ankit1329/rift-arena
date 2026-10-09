@@ -7,8 +7,13 @@ import { store, save } from './storage.js';
 // Keys the game already uses - can't be bound to push-to-talk.
 export const RESERVED_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'ControlLeft', 'ControlRight',
   'KeyR', 'KeyG', 'KeyE', 'KeyQ', 'KeyT', 'KeyZ', 'Enter', 'NumpadEnter', 'Tab', 'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight']);
+// Mouse side buttons can be bound too: e.button 3 = "Mouse4" (back), 4 = "Mouse5" (forward).
+// Left/right/middle click are game controls (fire, aim, ping).
+export const MOUSE_CODES = { 3: 'Mouse4', 4: 'Mouse5' };
 export function keyLabel(code) {
   if (!code) return '—';
+  if (code === 'Mouse4') return 'Mouse 4 (back)';
+  if (code === 'Mouse5') return 'Mouse 5 (forward)';
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (code.startsWith('Numpad')) return 'Num ' + code.slice(6);
@@ -40,8 +45,18 @@ export class Voice {
     socket.on('vc:perm', (p) => { this.perm = { t: p.t || [], p: p.p || [] }; this.applySend(); });
     socket.on('vc:talk', (t) => this.onTalk(t || {}));
     socket.on('disconnect', () => this.leaveRoom());
-    addEventListener('keydown', (e) => this.key(e, true), { capture: true });
-    addEventListener('keyup', (e) => this.key(e, false), { capture: true });
+    addEventListener('keydown', (e) => { if (!e.repeat) this.input(e.code, true, e.target); }, { capture: true });
+    addEventListener('keyup', (e) => this.input(e.code, false, e.target), { capture: true });
+    // side buttons: also stop them from triggering browser back/forward while bound to voice
+    const mouse = (e, down) => {
+      const code = MOUSE_CODES[e.button];
+      if (!code || !this.isBound(code)) return;
+      e.preventDefault();
+      if (down !== null) this.input(code, down, e.target);
+    };
+    addEventListener('mousedown', (e) => mouse(e, true), { capture: true });
+    addEventListener('mouseup', (e) => mouse(e, false), { capture: true });
+    addEventListener('auxclick', (e) => mouse(e, null), { capture: true });
     addEventListener('blur', () => this.setTalk(0));
   }
 
@@ -117,12 +132,14 @@ export class Voice {
   }
 
   // ---------------- push-to-talk ----------------
-  key(e, down) {
+  isBound(code) { return code === store.settings.vcTeamKey || code === store.settings.vcProxKey; }
+  // A talk key or mouse side button went down / up.
+  input(code, down, target) {
     const s = store.settings;
-    if (this.binding || e.repeat || !this.inRoom || !this.enabled) return;
-    const bit = e.code === s.vcTeamKey ? 1 : e.code === s.vcProxKey ? 2 : 0;
+    if (this.binding || !this.inRoom || !this.enabled) return;
+    const bit = code === s.vcTeamKey ? 1 : code === s.vcProxKey ? 2 : 0;
     if (!bit) return;
-    if (down && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || this.hooks.typing?.())) return;
+    if (down && (/^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName) || this.hooks.typing?.())) return;
     if (!down) { this.setTalk(this.talkBits & ~bit); return; }
     if (bit === 1 && !this.hooks.isTeams?.()) { this.hint(`No teams in Free For All - hold ${keyLabel(s.vcProxKey)} to talk to players nearby`); return; }
     if (s.vcMic === false) { this.hint('Microphone is off - turn it on in Settings › Voice chat'); return; }
